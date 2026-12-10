@@ -53,7 +53,7 @@
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center text-xl shadow">⚙️</div>
         <div>
-          <h1 class="text-base sm:text-lg font-extrabold text-blue-950 leading-tight">CLB STEM TNU</h1>
+          <h1 class="text-base sm:text-lg font-extrabold text-blue-950 leading-tight">Hệ thống Quản lý CLB STEM</h1>
           <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
             <span id="cloud-st" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Đang kết nối...</span>
             <span id="cld-bdg" class="hidden px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">☁️ Cloudinary</span>
@@ -116,12 +116,13 @@
         adminPin: "2026",
         deptPins: { ...DEFAULT_DEPT_PINS },
         financeDepts: ["Ban Hậu cần"],
+        deptAttOnly: [],
         cldName: "", cldPreset: "",
         sheetUrl: "", lastSheetSync: null
       },
       members: [], meetings: [], activities: [], proofs: [], tasks: [], events: [], finance: [],
       selMeetingId: null, selActivityId: null, selEventId: null,
-      filterDept: "ALL", searchMem: "", filterProofAct: "ALL", filterProofDept: "ALL",
+      filterDept: "ALL", searchMem: "", attFilterDept: "ALL", attSearch: "", filterProofAct: "ALL", filterProofDept: "ALL",
       filterTaskAct: "ALL", filterTaskMode: "ALL", filterTaskDept: "ALL", filterTaskEvent: "ALL",
       filterFinType: "ALL", filterFinStatus: "ALL", filterFinDept: "ALL", filterFinEvent: "ALL", searchFin: "",
       proofImgBuf: "", entryFileBuf: null, evPosterBuf: "", finImgBuf: "", syncingSheet: false,
@@ -154,6 +155,9 @@
     const isAnyMgr = () => isBCN() || isHead();
     const curDept = () => S.auth?.dept || "";
     const canManageMember = m => isBCN() || (isHead() && sameDept(m?.dept, curDept()));
+    const canFullAttend = () => isBCN() || (isHead() && !(S.settings.deptAttOnly || []).some(d => sameDept(d, curDept())));
+    const canAttendMember = m => canFullAttend() || (isHead() && sameDept(m?.dept, curDept()));
+    const canDelSes = s => isBCN() || (isHead() && s?.createdByDept && sameDept(s.createdByDept, curDept()));
     const canManageProof = p => {
       if (isBCN()) return true;
       if (!isHead()) return false;
@@ -273,7 +277,8 @@
               S.settings = {
                 ...S.settings, ...d,
                 deptPins: { ...DEFAULT_DEPT_PINS, ...(d.deptPins || {}) },
-                financeDepts: Array.isArray(d.financeDepts) ? d.financeDepts : S.settings.financeDepts
+                financeDepts: Array.isArray(d.financeDepts) ? d.financeDepts : S.settings.financeDepts,
+                deptAttOnly: Array.isArray(d.deptAttOnly) ? d.deptAttOnly : []
               };
               updateSheetBadge(); updateCldBadge();
               if (S.settings.sheetUrl && S.settings.sheetUrl !== prev) syncFromSheet(true);
@@ -597,11 +602,16 @@
       if (!isBCN()) return toast("Chỉ Ban Chủ nhiệm mới có quyền mở Cài đặt hệ thống!", "warn");
       const dp = S.settings.deptPins || DEFAULT_DEPT_PINS;
       const fDepts = S.settings.financeDepts || ["Ban Hậu cần"];
+      const attOnly = S.settings.deptAttOnly || [];
       const dpRows = Object.entries(dp).map(([d, p]) => {
         const hasFin = fDepts.some(x => sameDept(x, d));
+        const hasFullAtt = !attOnly.some(x => sameDept(x, d));
         return `<div class="flex flex-wrap items-center gap-2 p-2 rounded-xl bg-white border">
-          <span class="font-extrabold text-xs text-slate-800 flex-1 min-w-[130px]">${esc(d)}</span>
-          <input data-dept="${esc(d)}" value="${esc(p)}" placeholder="PIN" class="dp-pin w-24 px-2.5 py-1 rounded-lg border font-bold text-xs text-center" />
+          <span class="font-extrabold text-xs text-slate-800 flex-1 min-w-[120px]">${esc(d)}</span>
+          <input data-dept="${esc(d)}" value="${esc(p)}" placeholder="PIN" class="dp-pin w-20 px-2 py-1 rounded-lg border font-bold text-xs text-center" />
+          <label class="inline-flex items-center gap-1 text-[11px] font-bold text-teal-800 cursor-pointer" title="Bật: điểm danh được toàn CLB; Tắt: chỉ điểm danh thành viên Ban mình">
+            <input type="checkbox" class="dp-att accent-teal-600" data-dept="${esc(d)}" ${hasFullAtt?"checked":""} /> ĐD toàn CLB
+          </label>
           <label class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 cursor-pointer" title="Cho phép Ban này duyệt & ghi sổ quỹ trực tiếp">
             <input type="checkbox" class="dp-fin accent-emerald-600" data-dept="${esc(d)}" ${hasFin?"checked":""} /> Quyền Quỹ
           </label>
@@ -629,7 +639,7 @@
 
         <div class="p-4 rounded-xl bg-indigo-50 border border-indigo-200 space-y-2.5">
           <div class="font-extrabold text-indigo-950 text-sm">🔐 Phân quyền theo Ban (Mã PIN Trưởng / Phó Ban & Quyền Sổ quỹ)</div>
-          <p class="text-[11px] text-slate-600 font-semibold">Trưởng/Phó Ban đăng nhập bằng PIN của Ban mình để điểm danh, duyệt minh chứng và giao/duyệt nhiệm vụ đúng phạm vi Ban.</p>
+          <p class="text-[11px] text-slate-600 font-semibold">Trưởng/Phó Ban đăng nhập bằng PIN của Ban mình để tạo buổi & điểm danh (toàn CLB hoặc riêng Ban), duyệt minh chứng và quản lý nhiệm vụ Ban.</p>
           <div class="space-y-1.5">${dpRows}</div>
           <div class="flex flex-wrap gap-2 pt-1">
             <input id="new-dp-name" placeholder="Tên Ban mới (VD: Ban Đối ngoại)" class="flex-1 min-w-[150px] px-3 py-1.5 rounded-xl border bg-white text-xs font-bold" />
@@ -681,10 +691,11 @@
       }
     };
     window.saveDeptPins = async () => {
-      const nextPins = {}, nextFin = [];
+      const nextPins = {}, nextFin = [], nextAttOnly = [];
       document.querySelectorAll(".dp-pin").forEach(inp => { const d = inp.dataset.dept, v = inp.value.trim(); if (d && v) nextPins[d] = v; });
       document.querySelectorAll(".dp-fin").forEach(cb => { if (cb.checked && cb.dataset.dept) nextFin.push(cb.dataset.dept); });
-      const next = { ...S.settings, deptPins: nextPins, financeDepts: nextFin };
+      document.querySelectorAll(".dp-att").forEach(cb => { if (!cb.checked && cb.dataset.dept) nextAttOnly.push(cb.dataset.dept); });
+      const next = { ...S.settings, deptPins: nextPins, financeDepts: nextFin, deptAttOnly: nextAttOnly };
       await dbSave("settings", "config", next); S.settings = next;
       toast("Đã lưu phân quyền & mã PIN các Ban!", "success"); openSheetConfig();
     };
@@ -697,7 +708,7 @@
     };
     window.delDeptPin = async d => {
       const cur = { ...(S.settings.deptPins || DEFAULT_DEPT_PINS) }; delete cur[d];
-      const next = { ...S.settings, deptPins: cur, financeDepts: (S.settings.financeDepts||[]).filter(x => x !== d) };
+      const next = { ...S.settings, deptPins: cur, financeDepts: (S.settings.financeDepts||[]).filter(x => x !== d), deptAttOnly: (S.settings.deptAttOnly||[]).filter(x => x !== d) };
       await dbSave("settings", "config", next); S.settings = next;
       openSheetConfig();
     };
@@ -813,6 +824,42 @@
     // --- TAB 2 & 3: ĐIỂM DANH HỌP & HOẠT ĐỘNG + QR ĐIỂM DANH ---
     const isQrOpen = ses => Boolean(ses?.qrActive && ses?.qrToken && (!ses.qrExpiresAt || Date.now() < ses.qrExpiresAt));
 
+    function getFilteredAttMembers() {
+      const q = normStr(S.attSearch || "");
+      return sortMembers(S.members)
+        .filter(m => S.attFilterDept === "ALL" || sameDept(m.dept || "Chưa phân ban", S.attFilterDept))
+        .filter(m => !q || normStr(`${m.name} ${m.dept} ${m.className}`).includes(q));
+    }
+
+    function buildAttRowsHTML(kind, act) {
+      const list = getFilteredAttMembers();
+      if (!list.length) return `<tr><td colspan="4" class="py-8 text-center text-slate-400 font-bold text-xs">Không có thành viên nào khớp bộ lọc.</td></tr>`;
+      return list.map(m => {
+        const st = act.records?.[m.id] || "", meta = act.checkinMeta?.[m.id], canM = canAttendMember(m);
+        const bc = (v, c) => `px-2.5 py-1 rounded-lg text-xs font-bold border ${st===v?c:"bg-white text-slate-500 border-slate-200"} ${canM?"":"pointer-events-none opacity-45"}`;
+        const metaTag = meta ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold ${meta.late?"bg-orange-100 text-orange-800":"bg-teal-50 text-teal-800"}">${meta.via==="qr"?"📱 ":""}${fmtHM(meta.at)}${meta.late?` • Muộn +${meta.lateMin||1}p`:""}</span>` : `<span class="text-[11px] text-slate-300">—</span>`;
+        return `<tr class="${!canM && isHead()?"bg-slate-50/50":""}"><td class="py-2 px-2 font-bold">${esc(m.name)}</td><td class="px-2 text-xs text-slate-500">${esc(m.dept||"")}</td><td class="px-2">${metaTag}</td><td class="px-2 text-right space-x-1 whitespace-nowrap">
+          <button onclick="mark1('${kind}','${act.id}','${m.id}','P')" class="${bc("P","bg-emerald-600 text-white border-emerald-600")}">Có mặt</button>
+          <button onclick="mark1('${kind}','${act.id}','${m.id}','E')" class="${bc("E","bg-amber-500 text-white border-amber-500")}">Phép</button>
+          <button onclick="mark1('${kind}','${act.id}','${m.id}','A')" class="${bc("A","bg-rose-600 text-white border-rose-600")}">Vắng</button></td></tr>`;
+      }).join("");
+    }
+    window.togAttMyDept = () => {
+      S.attFilterDept = sameDept(S.attFilterDept, curDept()) ? "ALL" : curDept();
+      render();
+    };
+    window.selAttSes = (kind, sid) => {
+      const sk = kind === "meetings" ? "selMeetingId" : "selActivityId";
+      S[sk] = sid;
+      const it = S[kind]?.find(x => x.id === sid);
+      S.attFilterDept = it?.scopeDept || "ALL";
+      render();
+    };
+    window.renAttRows = (kind, sid) => {
+      const act = S[kind]?.find(x => x.id === sid), tb = $("att-tbody");
+      if (act && tb) tb.innerHTML = buildAttRowsHTML(kind, act);
+    };
+
     function renderAttTab(kind) {
       const isM = kind === "meetings", list = [...S[kind]].sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt||0)-(a.createdAt||0));
       const sk = isM ? "selMeetingId" : "selActivityId";
@@ -824,12 +871,16 @@
         if (v === "P" && act.checkinMeta?.[m.id]?.late) cnt.late++;
       });
       const qrOn = act && isQrOpen(act);
+      const depts = ["ALL", ...getAllDepts()];
+      const fullAtt = canFullAttend();
+      const markScopeLabel = S.attFilterDept !== "ALL" ? S.attFilterDept : (fullAtt ? "tất cả" : curDept());
+
       return `<div class="grid lg:grid-cols-12 gap-4">
         <div class="lg:col-span-4 card p-4 space-y-3 h-fit">
-          <div class="flex justify-between items-center"><h2 class="font-extrabold text-blue-950">${isM?"🤝 Buổi Họp":"🎯 Hoạt động"}</h2>${isBCN()?`<button onclick="openNewSes('${kind}')" class="btn px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold text-xs">+ Tạo mới</button>`:""}</div>
-          <div class="space-y-2 max-h-[60vh] overflow-y-auto c-scroll">${list.length ? list.map(s=>`<div onclick="S.${sk}='${s.id}';render()" class="p-3 rounded-xl border-2 cursor-pointer ${s.id===act?.id?"border-blue-600 bg-blue-50":"border-slate-100 bg-white"}">
-            <div class="flex justify-between gap-2"><span class="font-extrabold text-sm">${esc(s.title)} ${isQrOpen(s)?`<span class="ml-1 px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 text-[10px]">QR mở</span>`:""}</span>${isBCN()?`<button onclick="event.stopPropagation();delSes('${kind}','${s.id}')" class="text-rose-500 text-xs">🗑️</button>`:""}</div>
-            <div class="text-xs text-slate-500">📅 ${esc(s.date||"—")} ${s.location?`• 📍 ${esc(s.location)}`:""}</div>
+          <div class="flex justify-between items-center"><h2 class="font-extrabold text-blue-950">${isM?"🤝 Buổi Họp":"🎯 Hoạt động"}</h2>${isAnyMgr()?`<button onclick="openNewSes('${kind}')" class="btn px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold text-xs">+ Tạo mới</button>`:""}</div>
+          <div class="space-y-2 max-h-[60vh] overflow-y-auto c-scroll">${list.length ? list.map(s=>`<div onclick="selAttSes('${kind}','${s.id}')" class="p-3 rounded-xl border-2 cursor-pointer ${s.id===act?.id?"border-blue-600 bg-blue-50":"border-slate-100 bg-white"}">
+            <div class="flex justify-between gap-2"><span class="font-extrabold text-sm">${esc(s.title)} ${isQrOpen(s)?`<span class="ml-1 px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 text-[10px]">QR mở</span>`:""}</span>${canDelSes(s)?`<button onclick="event.stopPropagation();delSes('${kind}','${s.id}')" class="text-rose-500 text-xs">🗑️</button>`:""}</div>
+            <div class="text-xs text-slate-500">📅 ${esc(s.date||"—")} ${s.location?`• 📍 ${esc(s.location)}`:""} ${s.scopeDept?`• <span class="text-indigo-700 font-bold">🏷️ ${esc(s.scopeDept)}</span>`:""}</div>
             <div class="text-xs font-bold text-emerald-700 mt-0.5">✅ Có mặt: ${mems.filter(m=>s.records?.[m.id]==="P").length}/${mems.length}</div></div>`).join("") : `<div class="text-xs text-slate-400 text-center py-6 font-bold">Chưa có mục nào.</div>`}</div>
         </div>
         <div class="lg:col-span-8 card p-4 space-y-3">${act ? `
@@ -837,14 +888,15 @@
             <div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="px-2 py-0.5 rounded text-xs font-bold ${isM?"bg-indigo-100 text-indigo-800":"bg-emerald-100 text-emerald-800"}">${isM?"ĐIỂM DANH HỌP":"ĐIỂM DANH HOẠT ĐỘNG"}</span>
+                ${act.scopeDept?`<span class="px-2 py-0.5 rounded text-xs font-bold ${deptCls(act.scopeDept)}">🏷️ Riêng ${esc(act.scopeDept)}</span>`:""}
                 ${qrOn?`<span class="px-2 py-0.5 rounded bg-teal-100 text-teal-800 text-xs font-extrabold animate-pulse">📱 Cổng QR đang mở (${esc(act.qrToken)})</span>`:""}
               </div>
               <h3 class="text-lg font-extrabold mt-1">${esc(act.title)}</h3>
-              ${isHead()?`<div class="text-[11px] font-bold text-teal-700">🏷️ Đang ở quyền quản lý ${esc(curDept())} — chỉ tích điểm danh được cho thành viên ban mình.</div>`:""}
+              ${isHead()?`<div class="text-[11px] font-bold text-teal-700">🏷️ Quyền ${esc(curDept())}: ${fullAtt?"có thể tạo buổi, mở QR và tích điểm danh cho toàn CLB.":"chỉ tích điểm danh cho thành viên ban mình."}</div>`:""}
             </div>
             <div class="flex flex-wrap gap-1.5">
               ${isAnyMgr()?`<button onclick="openQrCheckinModal('${kind}','${act.id}')" class="btn px-3 py-1.5 rounded-xl ${qrOn?"bg-teal-600 text-white":"bg-teal-50 text-teal-800 border border-teal-200"} font-bold text-xs">📱 ${qrOn?"Xem QR đang mở":"QR Điểm danh"}</button>`:""}
-              ${isAnyMgr()?`<button onclick="markAll('${kind}','${act.id}','P')" class="btn px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs">✅ Tích ${isHead()?esc(curDept()):"tất cả"} Có mặt</button>`:""}
+              ${isAnyMgr()?`<button onclick="markAll('${kind}','${act.id}','P')" class="btn px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs">✅ Tích ${esc(markScopeLabel)} Có mặt</button>`:""}
               <button onclick="expAtt('${kind}','${act.id}')" class="btn px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 border font-bold text-xs">📊 Excel</button>
             </div>
           </div>
@@ -854,27 +906,50 @@
             <div class="p-2 rounded-xl bg-amber-50 text-amber-800">📝 Phép: ${cnt.E}</div>
             <div class="p-2 rounded-xl bg-rose-50 text-rose-800">❌ Vắng: ${cnt.A}</div>
           </div>
-          <div class="overflow-x-auto max-h-[55vh] overflow-y-auto c-scroll"><table class="w-full text-sm text-left"><thead class="text-xs text-slate-500 bg-slate-50 sticky top-0"><tr><th class="py-2 px-2">Họ tên</th><th class="px-2">Ban</th><th class="px-2">Ghi nhận</th><th class="px-2 text-right">Trạng thái</th></tr></thead><tbody class="divide-y">
-            ${mems.map(m=>{
-              const st=act.records?.[m.id]||"", meta=act.checkinMeta?.[m.id], canM = canManageMember(m);
-              const bc=(v,c)=>`px-2.5 py-1 rounded-lg text-xs font-bold border ${st===v?c:"bg-white text-slate-500 border-slate-200"} ${canM?"":"pointer-events-none opacity-45"}`;
-              const metaTag = meta ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold ${meta.late?"bg-orange-100 text-orange-800":"bg-teal-50 text-teal-800"}">${meta.via==="qr"?"📱 ":""}${fmtHM(meta.at)}${meta.late?` • Muộn +${meta.lateMin||1}p`:""}</span>` : `<span class="text-[11px] text-slate-300">—</span>`;
-              return `<tr class="${!canM && isHead()?"bg-slate-50/50":""}"><td class="py-2 px-2 font-bold">${esc(m.name)}</td><td class="px-2 text-xs text-slate-500">${esc(m.dept||"")}</td><td class="px-2">${metaTag}</td><td class="px-2 text-right space-x-1 whitespace-nowrap">
-                <button onclick="mark1('${kind}','${act.id}','${m.id}','P')" class="${bc("P","bg-emerald-600 text-white border-emerald-600")}">Có mặt</button>
-                <button onclick="mark1('${kind}','${act.id}','${m.id}','E')" class="${bc("E","bg-amber-500 text-white border-amber-500")}">Phép</button>
-                <button onclick="mark1('${kind}','${act.id}','${m.id}','A')" class="${bc("A","bg-rose-600 text-white border-rose-600")}">Vắng</button></td></tr>`;
-            }).join("")}</tbody></table></div>` : `<div class="p-10 text-center text-slate-400 font-bold text-sm">Chọn hoặc tạo mới bên trái.</div>`}</div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="att-q" value="${esc(S.attSearch||"")}" oninput="S.attSearch=this.value;renAttRows('${kind}','${act.id}')" placeholder="🔍 Tìm nhanh tên thành viên..." class="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl border border-blue-200 text-xs font-bold" />
+            <select onchange="S.attFilterDept=this.value;render()" class="px-2.5 py-1.5 rounded-xl border border-blue-200 text-xs font-bold bg-white">
+              ${depts.map(d=>`<option value="${esc(d)}" ${S.attFilterDept===d?"selected":""}>${d==="ALL"?"Tất cả các Ban":esc(d)}</option>`).join("")}
+            </select>
+            ${isHead()?`<button onclick="togAttMyDept()" class="btn px-2.5 py-1.5 rounded-xl text-xs font-bold border ${sameDept(S.attFilterDept,curDept())?"bg-teal-600 text-white border-teal-600":"bg-teal-50 text-teal-800 border-teal-200"}">🏷️ ${sameDept(S.attFilterDept,curDept())?"Đang lọc Ban mình":"Chỉ Ban mình"}</button>`:""}
+          </div>
+          <div class="overflow-x-auto max-h-[52vh] overflow-y-auto c-scroll"><table class="w-full text-sm text-left"><thead class="text-xs text-slate-500 bg-slate-50 sticky top-0"><tr><th class="py-2 px-2">Họ tên</th><th class="px-2">Ban</th><th class="px-2">Ghi nhận</th><th class="px-2 text-right">Trạng thái</th></tr></thead><tbody id="att-tbody" class="divide-y">
+            ${buildAttRowsHTML(kind, act)}</tbody></table></div>` : `<div class="p-10 text-center text-slate-400 font-bold text-sm">Chọn hoặc tạo mới bên trái.</div>`}</div>
       </div>`;
     }
-    window.openNewSes = k => openModal(k==="meetings"?"🤝 Tạo Buổi Họp":"🎯 Tạo Hoạt động", `<form onsubmit="saveSes(event,'${k}')" class="space-y-3">
-      <input id="ss-t" required placeholder="Tên buổi họp / hoạt động *" class="w-full px-3 py-2 rounded-xl border-2 border-blue-200 font-bold text-sm" />
-      <div class="grid sm:grid-cols-2 gap-2"><input id="ss-d" type="date" value="${new Date().toISOString().slice(0,10)}" required class="px-3 py-2 rounded-xl border text-sm font-bold" /><input id="ss-l" placeholder="Địa điểm" class="px-3 py-2 rounded-xl border text-sm font-bold" /></div>
-      <textarea id="ss-n" rows="2" placeholder="Ghi chú..." class="w-full p-2.5 rounded-xl border text-sm"></textarea>
-      <button class="btn w-full py-2.5 rounded-xl bg-blue-600 text-white font-bold">✅ Tạo</button></form>`, "max-w-lg");
-    window.saveSes = async (e,k) => { e.preventDefault(); const id=uid(k==="meetings"?"mt":"act"); await dbSave(k,id,{title:$("ss-t").value.trim(),date:$("ss-d").value,location:$("ss-l").value.trim(),note:$("ss-n").value.trim(),records:{},checkinMeta:{},createdAt:Date.now()}); S[k==="meetings"?"selMeetingId":"selActivityId"]=id; closeModal(); toast("Đã tạo!","success"); };
-    window.delSes = async (k,id) => { if(!isBCN()) return; if(await confirmBox("Xóa mục này?","Xóa dữ liệu điểm danh của mục này?")) await dbDel(k,id); };
+    window.openNewSes = k => {
+      if (!isAnyMgr()) return openAdminLogin();
+      const defaultScope = isHead() && !canFullAttend() ? curDept() : "";
+      openModal(k==="meetings"?"🤝 Tạo Buổi Họp":"🎯 Tạo Hoạt động", `<form onsubmit="saveSes(event,'${k}')" class="space-y-3">
+        <input id="ss-t" required placeholder="Tên buổi họp / hoạt động * (VD: Họp ${isHead()?esc(curDept()):"CLB tuần 12"})" class="w-full px-3 py-2 rounded-xl border-2 border-blue-200 font-bold text-sm" />
+        <div class="grid sm:grid-cols-2 gap-2">
+          <input id="ss-d" type="date" value="${new Date().toISOString().slice(0,10)}" required class="px-3 py-2 rounded-xl border text-sm font-bold" />
+          <input id="ss-l" placeholder="Địa điểm" class="px-3 py-2 rounded-xl border text-sm font-bold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Phạm vi hiển thị mặc định</label>
+          <select id="ss-scope" class="w-full px-3 py-2 rounded-xl border text-xs font-bold bg-white">
+            ${(!isHead() || canFullAttend()) ? `<option value="" ${!defaultScope?"selected":""}>🌐 Chung toàn CLB</option>` : ""}
+            ${getAllDepts().map(d => `<option value="${esc(d)}" ${sameDept(defaultScope, d)?"selected":""}>🏷️ Riêng ${esc(d)}</option>`).join("")}
+          </select>
+        </div>
+        <textarea id="ss-n" rows="2" placeholder="Ghi chú..." class="w-full p-2.5 rounded-xl border text-sm"></textarea>
+        <button class="btn w-full py-2.5 rounded-xl bg-blue-600 text-white font-bold">✅ Tạo</button></form>`, "max-w-lg");
+    };
+    window.saveSes = async (e,k) => {
+      e.preventDefault(); if (!isAnyMgr()) return;
+      const id = uid(k==="meetings"?"mt":"act"), scopeDept = $("ss-scope")?.value || "";
+      await dbSave(k, id, { title:$("ss-t").value.trim(), date:$("ss-d").value, location:$("ss-l").value.trim(), scopeDept, note:$("ss-n").value.trim(), createdBy:S.auth?.label||"BCN", createdByDept:isHead()?curDept():"", records:{}, checkinMeta:{}, createdAt:Date.now() });
+      S[k==="meetings"?"selMeetingId":"selActivityId"] = id;
+      S.attFilterDept = scopeDept || "ALL";
+      closeModal(); toast("Đã tạo!","success");
+    };
+    window.delSes = async (k,id) => {
+      const s = S[k].find(x=>x.id===id); if (!s || !canDelSes(s)) return toast("Chỉ BCN hoặc Trưởng ban đã tạo mới được xóa buổi này!", "warn");
+      if(await confirmBox("Xóa mục này?","Xóa dữ liệu điểm danh của mục này?")) await dbDel(k,id);
+    };
     window.mark1 = async (k,sid,mid,v) => {
-      const m = S.members.find(x=>x.id===mid); if(!canManageMember(m)) return toast("Bạn chỉ được điểm danh thành viên thuộc ban mình!", "warn");
+      const m = S.members.find(x=>x.id===mid); if(!canAttendMember(m)) return toast("Bạn chỉ được điểm danh thành viên thuộc ban mình!", "warn");
       const it=S[k].find(x=>x.id===sid); if(!it) return;
       const r={...(it.records||{}),[mid]:it.records?.[mid]===v?"":v};
       await dbSave(k,sid,{...it,records:r});
@@ -883,7 +958,8 @@
       if(!isAnyMgr()) return;
       const it=S[k].find(x=>x.id===sid); if(!it) return;
       const r={...(it.records||{})}; let c=0;
-      S.members.forEach(m=>{ if(canManageMember(m)){ r[m.id]=v; c++; } });
+      getFilteredAttMembers().forEach(m=>{ if(canAttendMember(m)){ r[m.id]=v; c++; } });
+      if (!c) return toast("Không có thành viên nào trong danh sách lọc thuộc quyền điểm danh của bạn.", "warn");
       await dbSave(k,sid,{...it,records:r}); toast(`Đã tích Có mặt cho ${c} thành viên!`,"success");
     };
     window.expAtt = (k,sid) => {
@@ -1830,7 +1906,7 @@
                 <div class="text-[11px] font-bold text-teal-800">🎯 Điểm danh sự kiện</div>
                 ${linkedAct
                   ? `<div class="text-xs font-extrabold text-teal-950 truncate">${esc(linkedAct.title)}</div><button onclick="S.selActivityId='${linkedAct.id}';setTab('activities')" class="text-[11px] font-extrabold text-teal-700 underline mt-1">Mở Điểm danh / QR →</button>`
-                  : `<div class="text-xs font-bold text-slate-500">Chưa gắn hoạt động</div>${isBCN()?`<button onclick="linkNewActForEvent('${ev.id}')" class="text-[11px] font-extrabold text-teal-700 underline mt-1">+ Tạo mục điểm danh</button>`:""}`}
+                  : `<div class="text-xs font-bold text-slate-500">Chưa gắn hoạt động</div>${isAnyMgr()?`<button onclick="linkNewActForEvent('${ev.id}')" class="text-[11px] font-extrabold text-teal-700 underline mt-1">+ Tạo mục điểm danh</button>`:""}`}
               </div>
             </div>
           </div>
@@ -1937,7 +2013,7 @@
     };
     window.delEvent = async eid => { if(!isBCN()) return; if(await confirmBox("Xóa sự kiện?","Xóa sự kiện này (các giao dịch sổ quỹ & nhiệm vụ vẫn được giữ nguyên)?")) await dbDel("events", eid); };
     window.linkNewActForEvent = async eid => {
-      if (!isBCN()) return;
+      if (!isAnyMgr()) return;
       const ev = S.events.find(x => x.id === eid); if (!ev) return;
       const aid = uid("act");
       await dbSave("activities", aid, { title: ev.title, date: ev.date || new Date().toISOString().slice(0,10), location: ev.location || "", note: "Tạo từ Sự kiện", records: {}, checkinMeta: {}, createdAt: Date.now() });
