@@ -411,7 +411,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight leading-tight">CLB STEM <span class="hidden sm:inline font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-cyan-600">Command Center</span></h1>
-            <span class="hidden md:inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-900 text-cyan-300 font-mono-tech text-[10px] font-bold">v7.0</span>
+            <span class="hidden md:inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-900 text-cyan-300 font-mono-tech text-[10px] font-bold">v8.0</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold mt-0.5">
             <span id="cloud-st" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Đang kết nối...</span>
@@ -445,6 +445,7 @@
       proofs: "clb_proofs", tasks: "clb_tasks", events: "clb_events",
       finance: "clb_finance", polls: "clb_polls", logs: "clb_logs",
       leaves: "clb_leaves", guests: "clb_guests", certs: "clb_certs", feedback: "clb_feedback",
+      interviews: "clb_interviews",
       settings: "clb_settings"
     };
     const LS_PFX = "clb_stem_v2_";
@@ -479,10 +480,11 @@
         financeDepts: ["Ban Hậu cần"],
         deptAttOnly: [],
         cldName: "", cldPreset: "",
-        sheetUrl: "", lastSheetSync: null
+        sheetUrl: "", lastSheetSync: null,
+        interviewSheetUrl: "", interviewApiUrl: "", interviewSecret: "STEM2026", interviewFormUrl: "", lastIntSync: null
       },
       members: [], meetings: [], activities: [], proofs: [], tasks: [], events: [], finance: [], polls: [], logs: [],
-      leaves: [], guests: [], certs: [], feedback: [],
+      leaves: [], guests: [], certs: [], feedback: [], interviews: [],
       selMeetingId: null, selActivityId: null, selEventId: null, selPollId: null, selCertId: null,
       filterDept: "ALL", searchMem: "", attFilterDept: "ALL", attSearch: "", filterProofAct: "ALL", filterProofDept: "ALL",
       filterTaskAct: "ALL", filterTaskMode: "ALL", filterTaskDept: "ALL", filterTaskEvent: "ALL",
@@ -491,6 +493,7 @@
       qrLive: null, pollQrId: null, checkin: null, voteView: null, guestReg: null, certLookup: null, profileMid: null, profileTab: "overview",
       certScope: "guest", certPreviewIdx: 0, certActiveField: "name", guestSearch: "", guestFilterStatus: "ALL",
       fbFilterStatus: "ALL", fbFilterCat: "ALL", fbSearch: "",
+      intRows: [], intLoading: false, intError: "", intSubTab: "pending", intSearch: "", intFilterDept: "ALL", intBusyKey: "",
       theme: localStorage.getItem("clb_stem_theme") || "cyber",
       heroFold: localStorage.getItem("clb_stem_hero_fold") === "1",
       layoutMode: localStorage.getItem("clb_stem_layout") || "sidebar",
@@ -672,7 +675,7 @@
         try {
           S.db = getFirestore(initializeApp(FIREBASE_CONFIG));
           S.cloud = true; setCloudUI(true);
-          ["members","meetings","activities","proofs","tasks","events","finance","polls","logs","leaves","guests","certs","feedback"].forEach(k => {
+          ["members","meetings","activities","proofs","tasks","events","finance","polls","logs","leaves","guests","certs","feedback","interviews"].forEach(k => {
             onSnapshot(collection(S.db, COLS[k]), snap => {
               S[k] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
               handleLiveModalSync(k);
@@ -681,7 +684,7 @@
           });
           onSnapshot(doc(S.db, COLS.settings, "config"), snap => {
             if (snap.exists()) {
-              const prev = S.settings.sheetUrl, d = snap.data();
+              const prev = S.settings.sheetUrl, prevIntKey = (S.settings.interviewSheetUrl||"") + "|" + (S.settings.interviewApiUrl||""), d = snap.data();
               S.settings = {
                 ...S.settings, ...d,
                 deptPins: { ...DEFAULT_DEPT_PINS, ...(d.deptPins || {}) },
@@ -690,6 +693,8 @@
               };
               updateSheetBadge(); updateCldBadge();
               if (S.settings.sheetUrl && S.settings.sheetUrl !== prev) syncFromSheet(true);
+              const curIntKey = (S.settings.interviewSheetUrl||"") + "|" + (S.settings.interviewApiUrl||"");
+              if ((S.settings.interviewSheetUrl || S.settings.interviewApiUrl) && curIntKey !== prevIntKey) loadInterviewSheet(true);
             }
             render();
           });
@@ -697,7 +702,7 @@
         } catch (e) { console.warn(e); }
       }
       S.cloud = false; setCloudUI(false);
-      ["members","meetings","activities","proofs","tasks","events","finance","polls","logs","leaves","guests","certs","feedback"].forEach(k => S[k] = loadLS(COLS[k]));
+      ["members","meetings","activities","proofs","tasks","events","finance","polls","logs","leaves","guests","certs","feedback","interviews"].forEach(k => S[k] = loadLS(COLS[k]));
       try {
         const cfg = JSON.parse(localStorage.getItem(LS_PFX+COLS.settings)||"null");
         if (cfg) S.settings = { ...S.settings, ...cfg, deptPins: { ...DEFAULT_DEPT_PINS, ...(cfg.deptPins||{}) } };
@@ -1058,10 +1063,32 @@
         </div>
 
         <form onsubmit="saveSheetCfg(event)" class="space-y-2.5 p-4 rounded-xl bg-emerald-50 border border-emerald-200">
-          <div class="font-extrabold text-emerald-900 text-sm">📊 Liên kết Google Sheets (Chia sẻ: Bất kỳ ai có liên kết → Người xem)</div>
+          <div class="font-extrabold text-emerald-900 text-sm">📊 Google Sheet 1: Danh sách Thành viên CLB chính thức</div>
           <input id="cfg-sh" value="${esc(S.settings.sheetUrl||"")}" placeholder="https://docs.google.com/spreadsheets/d/.../edit#gid=..." class="w-full px-3 py-2 rounded-xl border-2 border-emerald-300 bg-white text-xs sm:text-sm font-semibold" />
           <div class="flex gap-2"><button class="btn px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">💾 Lưu & Đồng bộ ngay</button>${S.settings.sheetUrl?`<button type="button" onclick="clearSheet()" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 font-bold text-xs">Ngắt liên kết</button>`:""}</div>
         </form>
+
+        <div class="p-4 rounded-xl bg-violet-50 border border-violet-200 space-y-2.5">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div class="font-extrabold text-violet-950 text-sm">🎙️ Google Sheet 2 (Trung gian Phỏng vấn) ↔ Tự động Ghi / Xóa</div>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${S.settings.interviewApiUrl?"bg-emerald-100 text-emerald-800":"bg-amber-100 text-amber-800"}">${S.settings.interviewApiUrl?"● Đã gắn Apps Script":"● Chưa gắn cầu nối"}</span>
+          </div>
+          <p class="text-[11px] text-slate-600 font-semibold">Google Form đổ về Trang tính trung gian (Pass vòng 1). Gắn thêm URL Apps Script để bấm <b>✅ Đạt</b> tự ghi sang Sheet Thành viên và bấm <b>❌ Chưa đạt</b> tự xóa khỏi Sheet trung gian.</p>
+          <div class="space-y-2">
+            <input id="cfg-int-sh" value="${esc(S.settings.interviewSheetUrl||"")}" placeholder="Link Google Sheet trung gian (từ Google Form) — https://docs.google.com/spreadsheets/d/.../edit#gid=..." class="w-full px-3 py-2 rounded-xl border-2 border-violet-200 bg-white text-xs font-semibold" />
+            <input id="cfg-int-api" value="${esc(S.settings.interviewApiUrl||"")}" placeholder="Link Web App Apps Script (https://script.google.com/macros/s/.../exec)" class="w-full px-3 py-2 rounded-xl border-2 border-violet-200 bg-white text-xs font-semibold" />
+            <div class="grid sm:grid-cols-2 gap-2">
+              <input id="cfg-int-sec" value="${esc(S.settings.interviewSecret||"STEM2026")}" placeholder="Mã bảo mật cầu nối (VD: STEM2026)" class="px-3 py-1.5 rounded-xl border bg-white text-xs font-bold" />
+              <input id="cfg-int-form" value="${esc(S.settings.interviewFormUrl||"")}" placeholder="Link Google Form ứng tuyển (tuỳ chọn)" class="px-3 py-1.5 rounded-xl border bg-white text-xs font-semibold" />
+            </div>
+          </div>
+          <div id="int-test-st" class="hidden text-xs font-bold p-2 rounded-lg border"></div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="saveIntCfg()" class="btn px-3.5 py-1.5 rounded-xl bg-violet-600 text-white font-bold text-xs">💾 Lưu cấu hình Phỏng vấn</button>
+            <button type="button" onclick="testIntBridge()" class="btn px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-xs">🧪 Kiểm tra kết nối 2 Sheet</button>
+            <button type="button" onclick="openIntScriptGuideModal()" class="btn px-3.5 py-1.5 rounded-xl bg-slate-900 text-cyan-300 font-bold text-xs">📋 Lấy mã Apps Script</button>
+          </div>
+        </div>
 
         <form onsubmit="savePin(event)" class="space-y-2 p-4 rounded-xl bg-blue-50 border border-blue-200">
           <div class="font-extrabold text-blue-900 text-sm">🔑 Đổi mã PIN Ban Chủ nhiệm</div>
@@ -1290,8 +1317,10 @@
       const pendL = S.leaves.filter(l => l.status === "pending").length;
       const newFb = S.feedback.filter(f => f.status === "new").length;
       const openPolls = S.polls.filter(p => p.active).length;
+      const intWaitCnt = S.intRows.length;
       const tabs = [
         ["members", "👥", "Thành viên", S.members.length, ""],
+        ["interviews", "🎙️", "Phỏng vấn TV", intWaitCnt ? `${intWaitCnt} chờ` : S.interviews.filter(x=>x.status==="passed").length, intWaitCnt ? "live" : ""],
         ["meetings", "🤝", "Họp & Xin phép", pendL ? `${pendL} phép` : S.meetings.length, S.meetings.some(isQrOpen) ? "live" : (pendL ? "warn" : "")],
         ["activities", "🎯", "Hoạt động", S.activities.length, S.activities.some(isQrOpen) ? "live" : ""],
         ["proofs", "📸", "Minh chứng", pendP || S.proofs.length, pendP ? "warn" : ""],
@@ -1303,6 +1332,7 @@
         ["feedback", "📮", "Góp ý ẩn danh", isBCN() && newFb ? `${newFb} mới` : (isBCN() ? S.feedback.length : "Ẩn danh"), isBCN() && newFb ? "warn" : ""]
       ];
       const body = S.tab==="members" ? renderMembersTab()
+        : S.tab==="interviews" ? renderInterviewsTab()
         : S.tab==="meetings" ? renderAttTab("meetings")
         : S.tab==="activities" ? renderAttTab("activities")
         : S.tab==="proofs" ? renderProofsTab()
@@ -3660,6 +3690,7 @@
       guest: ["Khách SK", "bg-pink-100 text-pink-800"],
       cert: ["Chứng nhận", "bg-yellow-100 text-yellow-800"],
       feedback: ["Góp ý", "bg-rose-100 text-rose-800"],
+      interview: ["Phỏng vấn", "bg-violet-100 text-violet-800"],
       member: ["Thành viên", "bg-amber-100 text-amber-800"],
       settings: ["Cài đặt", "bg-slate-200 text-slate-700"]
     };
@@ -4802,6 +4833,789 @@
       XLSX.writeFile(wb, `GopY_AnDanh_CLB_STEM_${new Date().toISOString().slice(0,10)}.xlsx`);
     };
 
+    // =========================================================================
+    // 15. TAB: TUYỂN THÀNH VIÊN & PHỎNG VẤN (FORM ↔ SHEET TRUNG GIAN ↔ SHEET TV)
+    // =========================================================================
+    function buildAppsScriptCode() {
+      const sec = String(S.settings.interviewSecret || "STEM2026").replace(/"/g, '\\"');
+      const defInt = String(S.settings.interviewSheetUrl || "").replace(/"/g, '\\"');
+      const defMem = String(S.settings.sheetUrl || "").replace(/"/g, '\\"');
+      return [
+        '// =========================================================================',
+        '// CẦU NỐI GOOGLE APPS SCRIPT — CLB STEM (PHỎNG VẤN ↔ SHEET THÀNH VIÊN)',
+        '// Dán toàn bộ đoạn mã này vào: Trang tính -> Tiện ích mở rộng -> Apps Script',
+        '// Sau đó bấm: Triển khai (Deploy) -> Tùy chọn triển khai mới -> Ứng dụng web',
+        '//   • Thực thi dưới danh nghĩa: Tôi (Me)',
+        '//   • Ai có quyền truy cập: Bất kỳ ai (Anyone)',
+        '// =========================================================================',
+        `const SECRET_KEY = "${sec}";`,
+        `const DEFAULT_INTERMEDIATE_URL = "${defInt}";`,
+        `const DEFAULT_MEMBER_URL = "${defMem}";`,
+        '',
+        'function jsonOut(obj) {',
+        '  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);',
+        '}',
+        '',
+        'function normVN(s) {',
+        '  return String(s || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase().replace(/\\s+/g, " ").trim();',
+        '}',
+        '',
+        'function parseSheetUrl(url) {',
+        '  const u = String(url || "").trim();',
+        '  const idM = u.match(/\\/spreadsheets\\/d\\/([a-zA-Z0-9_-]+)/);',
+        '  const gidM = u.match(/[?&#]gid=(\\d+)/);',
+        '  return { id: idM ? idM[1] : "", gid: gidM ? Number(gidM[1]) : null };',
+        '}',
+        '',
+        'function openTargetSheet(url) {',
+        '  const p = parseSheetUrl(url);',
+        '  if (!p.id) throw new Error("Link Google Trang tính không hợp lệ.");',
+        '  const ss = SpreadsheetApp.openById(p.id);',
+        '  let sh = ss.getSheets()[0];',
+        '  if (p.gid !== null) {',
+        '    const hit = ss.getSheets().find(s => s.getSheetId() === p.gid);',
+        '    if (hit) sh = hit;',
+        '  }',
+        '  return { ss, sh };',
+        '}',
+        '',
+        'function detectCols(values) {',
+        '  const cl = s => String(s || "").trim().toLowerCase().replace(/\\s+/g, " ");',
+        '  let bestIdx = 0, bestSc = -1;',
+        '  for (let i = 0; i < Math.min(25, values.length); i++) {',
+        '    let sc = 0;',
+        '    values[i].map(cl).forEach(c => {',
+        '      if (!c || c.length > 60) return;',
+        '      if (/họ\\s*(và|&)?\\s*tên|full\\s*name|tên\\s*(ứng\\s*viên|thành\\s*viên)/.test(c)) sc += 6;',
+        '      else if (/dấu\\s*thời\\s*gian|timestamp/.test(c)) sc += 4;',
+        '      else if (/ban|nguyện\\s*vọng|bộ\\s*phận/.test(c)) sc += 4;',
+        '      else if (/chức\\s*vụ|vai\\s*trò|role/.test(c)) sc += 3;',
+        '      else if (/lớp|đơn\\s*vị|khoa|ngành/.test(c)) sc += 3;',
+        '      else if (/mssv|mã\\s*sv|mã\\s*sinh\\s*viên/.test(c)) sc += 3;',
+        '      else if (/sđt|điện\\s*thoại|zalo|phone/.test(c)) sc += 3;',
+        '      else if (/^(stt|tt|#)$/.test(c)) sc += 2;',
+        '    });',
+        '    if (sc > bestSc) { bestSc = sc; bestIdx = i; }',
+        '  }',
+        '  const hdr = (values[bestIdx] || []).map(cl), used = {};',
+        '  function pick(ex, sf) {',
+        '    let i = hdr.findIndex((c, k) => !used[k] && c.length <= 65 && ex.test(c));',
+        '    if (i < 0 && sf) i = hdr.findIndex((c, k) => !used[k] && sf.test(c));',
+        '    if (i >= 0) used[i] = true;',
+        '    return i;',
+        '  }',
+        '  const cStt = pick(/^(stt|tt|#)$/, /(?:^|\\s)(?:stt|tt)$/);',
+        '  const cTime = pick(/^(dấu\\s*thời\\s*gian|timestamp)$/, /thời\\s*gian|timestamp/);',
+        '  let cName = pick(/^(họ\\s*(và|&)?\\s*tên|tên\\s*(thành\\s*viên|ứng\\s*viên)|full\\s*name|họ\\s*tên)$/, /họ\\s*(?:và|&)?\\s*tên/);',
+        '  const cMssv = pick(/^(mssv|mã\\s*sv|mã\\s*sinh\\s*viên|mã\\s*thành\\s*viên)$/, /mssv|mã\\s*sv|mã\\s*sinh\\s*viên/);',
+        '  const cUnit = pick(/^(đơn\\s*vị|lớp|khoa|ngành|đơn\\s*vị\\s*\\/\\s*lớp|lớp\\s*\\/\\s*khoa)$/, /đơn\\s*vị|lớp|khoa|ngành/);',
+        '  const cDept = pick(/^(ban|bộ\\s*phận|ban\\s*đăng\\s*ký|nguyện\\s*vọng|ban\\s*nguyện\\s*vọng)$/, /ban|bộ\\s*phận|nguyện\\s*vọng/);',
+        '  const cRole = pick(/^(chức\\s*vụ|vai\\s*trò|vị\\s*trí|role)$/, /chức\\s*vụ|vai\\s*trò/);',
+        '  const cPhone = pick(/^(sđt|số\\s*điện\\s*thoại|điện\\s*thoại|zalo|phone|liên\\s*hệ)$/, /sđt|điện\\s*thoại|zalo|phone/);',
+        '  const cEmail = pick(/^(email|địa\\s*chỉ\\s*email|mail)$/, /email|mail/);',
+        '  const cStatus = pick(/^(trạng\\s*thái|kết\\s*quả|kết\\s*quả\\s*pv|vòng\\s*pv)$/, /trạng\\s*thái|kết\\s*quả/);',
+        '  if (cName < 0) cName = cTime === 0 ? 1 : (cStt === 0 ? 1 : 0);',
+        '  return { hdrIdx: bestIdx, rawHdr: values[bestIdx] || [], cStt, cTime, cName, cMssv, cUnit, cDept, cRole, cPhone, cEmail, cStatus };',
+        '}',
+        '',
+        'function findMatchingRow(values, cols, match) {',
+        '  const targetName = normVN(match.name);',
+        '  const targetMssv = normVN(match.mssv);',
+        '  const targetPhone = normVN(match.phone);',
+        '  const targetTime = normVN(match.timestamp);',
+        '  const hint = Number(match.rowNumber) || 0;',
+        '  function rowMatches(idx, strict) {',
+        '    const r = values[idx]; if (!r) return false;',
+        '    const rn = normVN(r[cols.cName]);',
+        '    if (!rn || rn !== targetName) return false;',
+        '    if (!strict) return true;',
+        '    if (targetTime && cols.cTime >= 0 && normVN(r[cols.cTime]) === targetTime) return true;',
+        '    if (targetMssv && cols.cMssv >= 0 && normVN(r[cols.cMssv]) === targetMssv) return true;',
+        '    if (targetPhone && cols.cPhone >= 0 && normVN(r[cols.cPhone]) === targetPhone) return true;',
+        '    return !targetTime && !targetMssv && !targetPhone;',
+        '  }',
+        '  if (hint > cols.hdrIdx + 1 && hint <= values.length && rowMatches(hint - 1, true)) return hint;',
+        '  for (let i = cols.hdrIdx + 1; i < values.length; i++) if (rowMatches(i, true)) return i + 1;',
+        '  for (let i = cols.hdrIdx + 1; i < values.length; i++) if (rowMatches(i, false)) return i + 1;',
+        '  return -1;',
+        '}',
+        '',
+        'function doGet(e) {',
+        '  try {',
+        '    const p = e.parameter || {};',
+        '    if (SECRET_KEY && String(p.secret || "") !== SECRET_KEY) return jsonOut({ ok: false, error: "Sai mã bảo mật cầu nối (SECRET_KEY)." });',
+        '    const action = p.action || "list";',
+        '    const intUrl = p.intUrl || DEFAULT_INTERMEDIATE_URL;',
+        '    const memUrl = p.memUrl || DEFAULT_MEMBER_URL;',
+        '    if (action === "ping") {',
+        '      const intRes = intUrl ? openTargetSheet(intUrl) : null;',
+        '      const memRes = memUrl ? openTargetSheet(memUrl) : null;',
+        '      return jsonOut({',
+        '        ok: true,',
+        '        intermediate: intRes ? { file: intRes.ss.getName(), tab: intRes.sh.getName(), rows: intRes.sh.getLastRow() } : null,',
+        '        member: memRes ? { file: memRes.ss.getName(), tab: memRes.sh.getName(), rows: memRes.sh.getLastRow() } : null',
+        '      });',
+        '    }',
+        '    const { sh } = openTargetSheet(intUrl);',
+        '    const values = sh.getDataRange().getDisplayValues();',
+        '    if (values.length < 2) return jsonOut({ ok: true, candidates: [], sheetName: sh.getName() });',
+        '    const cols = detectCols(values);',
+        '    const candidates = [];',
+        '    for (let i = cols.hdrIdx + 1; i < values.length; i++) {',
+        '      const r = values[i];',
+        '      const name = String(r[cols.cName] || "").trim();',
+        '      if (!name || /^\\d+$/.test(name)) continue;',
+        '      const extras = [];',
+        '      for (let c = 0; c < cols.rawHdr.length; c++) {',
+        '        if ([cols.cStt, cols.cTime, cols.cName, cols.cMssv, cols.cUnit, cols.cDept, cols.cRole, cols.cPhone, cols.cEmail].indexOf(c) >= 0) continue;',
+        '        const h = String(cols.rawHdr[c] || "").trim(), v = String(r[c] || "").trim();',
+        '        if (h && v) extras.push({ q: h, a: v });',
+        '      }',
+        '      candidates.push({',
+        '        rowNumber: i + 1,',
+        '        timestamp: cols.cTime >= 0 ? String(r[cols.cTime] || "").trim() : "",',
+        '        name,',
+        '        mssv: cols.cMssv >= 0 ? String(r[cols.cMssv] || "").trim() : "",',
+        '        className: cols.cUnit >= 0 ? String(r[cols.cUnit] || "").trim() : "",',
+        '        dept: cols.cDept >= 0 ? String(r[cols.cDept] || "").trim() : "",',
+        '        phone: cols.cPhone >= 0 ? String(r[cols.cPhone] || "").trim() : "",',
+        '        email: cols.cEmail >= 0 ? String(r[cols.cEmail] || "").trim() : "",',
+        '        sheetStatus: cols.cStatus >= 0 ? String(r[cols.cStatus] || "").trim() : "",',
+        '        extras',
+        '      });',
+        '    }',
+        '    return jsonOut({ ok: true, candidates, sheetName: sh.getName() });',
+        '  } catch (err) {',
+        '    return jsonOut({ ok: false, error: err.message });',
+        '  }',
+        '}',
+        '',
+        'function doPost(e) {',
+        '  const lock = LockService.getScriptLock();',
+        '  try {',
+        '    lock.waitLock(15000);',
+        '    const body = JSON.parse(e.postData.contents || "{}");',
+        '    if (SECRET_KEY && String(body.secret || "") !== SECRET_KEY) return jsonOut({ ok: false, error: "Sai mã bảo mật cầu nối (SECRET_KEY)." });',
+        '    const action = body.action;',
+        '    const intUrl = body.intUrl || DEFAULT_INTERMEDIATE_URL;',
+        '    const memUrl = body.memUrl || DEFAULT_MEMBER_URL;',
+        '    const c = body.candidate || {};',
+        '',
+        '    if (action === "fail") {',
+        '      const { sh } = openTargetSheet(intUrl);',
+        '      const values = sh.getDataRange().getDisplayValues();',
+        '      const cols = detectCols(values);',
+        '      const rowNum = findMatchingRow(values, cols, c);',
+        '      if (rowNum < 0) return jsonOut({ ok: false, error: "Không tìm thấy ứng viên này trong Trang tính trung gian (có thể đã bị xóa trước đó)." });',
+        '      sh.deleteRow(rowNum);',
+        '      return jsonOut({ ok: true, deletedRow: rowNum, message: "Đã xóa khỏi Trang tính trung gian." });',
+        '    }',
+        '',
+        '    if (action === "pass") {',
+        '      const { sh: memSh } = openTargetSheet(memUrl);',
+        '      const memVals = memSh.getDataRange().getDisplayValues();',
+        '      const mCols = detectCols(memVals);',
+        '      const width = Math.max(mCols.rawHdr.length, 6);',
+        '      // Kiểm tra trùng tên/MSSV trong Sheet Thành viên',
+        '      const dupIdx = findMatchingRow(memVals, mCols, c);',
+        '      let addedRow = dupIdx;',
+        '      if (dupIdx < 0) {',
+        '        let maxStt = 0;',
+        '        if (mCols.cStt >= 0) {',
+        '          for (let i = mCols.hdrIdx + 1; i < memVals.length; i++) {',
+        '            const n = Number(memVals[i][mCols.cStt]);',
+        '            if (Number.isFinite(n) && n > maxStt) maxStt = n;',
+        '          }',
+        '        }',
+        '        const newRow = new Array(width).fill("");',
+        '        if (mCols.cStt >= 0) newRow[mCols.cStt] = maxStt + 1;',
+        '        if (mCols.cName >= 0) newRow[mCols.cName] = c.name || "";',
+        '        if (mCols.cMssv >= 0) newRow[mCols.cMssv] = c.mssv || "";',
+        '        if (mCols.cUnit >= 0) newRow[mCols.cUnit] = c.className || "";',
+        '        if (mCols.cDept >= 0) newRow[mCols.cDept] = c.dept || "Chưa phân ban";',
+        '        if (mCols.cRole >= 0) newRow[mCols.cRole] = c.role || "Thành viên";',
+        '        if (mCols.cPhone >= 0) newRow[mCols.cPhone] = c.phone || "";',
+        '        if (mCols.cEmail >= 0) newRow[mCols.cEmail] = c.email || "";',
+        '        memSh.appendRow(newRow);',
+        '        addedRow = memSh.getLastRow();',
+        '      }',
+        '      // Xử lý dòng bên Trang tính trung gian',
+        '      let removedFromInt = false;',
+        '      if (intUrl) {',
+        '        const { sh: intSh } = openTargetSheet(intUrl);',
+        '        const intVals = intSh.getDataRange().getDisplayValues();',
+        '        const iCols = detectCols(intVals);',
+        '        const rowNum = findMatchingRow(intVals, iCols, c);',
+        '        if (rowNum > 0) {',
+        '          if (body.removeFromIntermediate !== false) {',
+        '            intSh.deleteRow(rowNum);',
+        '            removedFromInt = true;',
+        '          } else if (iCols.cStatus >= 0) {',
+        '            intSh.getRange(rowNum, iCols.cStatus + 1).setValue("Đã đạt - Đã chuyển DS");',
+        '          }',
+        '        }',
+        '      }',
+        '      return jsonOut({ ok: true, addedRow, duplicateSkipped: dupIdx > 0, removedFromInt });',
+        '    }',
+        '',
+        '    return jsonOut({ ok: false, error: "Hành động không hợp lệ." });',
+        '  } catch (err) {',
+        '    return jsonOut({ ok: false, error: err.message });',
+        '  } finally {',
+        '    lock.releaseLock();',
+        '  }',
+        '}'
+      ].join("\n");
+    }
+
+    function makeCandidateKey(c) {
+      return "int_" + (normKey(c.mssv || c.phone || `${c.name}_${c.timestamp}`) || normKey(c.name) || "row");
+    }
+
+    function detectIntCsvCols(rows) {
+      const cl = s => String(s||"").trim().toLowerCase().replace(/\s+/g," ");
+      let bestIdx = 0, bestSc = -1;
+      for (let i = 0; i < Math.min(25, rows.length); i++) {
+        let sc = 0;
+        rows[i].map(cl).forEach(c => {
+          if (!c || c.length > 60) return;
+          if (/họ\s*(và|&)?\s*tên|full\s*name|tên\s*(ứng\s*viên|thành\s*viên)/.test(c)) sc += 6;
+          else if (/dấu\s*thời\s*gian|timestamp/.test(c)) sc += 4;
+          else if (/ban|nguyện\s*vọng|bộ\s*phận/.test(c)) sc += 4;
+          else if (/lớp|đơn\s*vị|khoa|ngành/.test(c)) sc += 3;
+          else if (/mssv|mã\s*sv|mã\s*sinh\s*viên/.test(c)) sc += 3;
+          else if (/sđt|điện\s*thoại|zalo|phone/.test(c)) sc += 3;
+        });
+        if (sc > bestSc) { bestSc = sc; bestIdx = i; }
+      }
+      const hdr = (rows[bestIdx]||[]).map(cl), used = new Set();
+      const pick = (ex, sf) => { let i = hdr.findIndex((c,k)=>!used.has(k)&&c.length<=65&&ex.test(c)); if(i<0&&sf) i=hdr.findIndex((c,k)=>!used.has(k)&&sf.test(c)); if(i>=0) used.add(i); return i; };
+      const cStt = pick(/^(stt|tt|#)$/, /(?:^|\s)(?:stt|tt)$/);
+      const cTime = pick(/^(dấu\s*thời\s*gian|timestamp)$/, /thời\s*gian|timestamp/);
+      let cName = pick(/^(họ\s*(và|&)?\s*tên|tên\s*(ứng\s*viên|thành\s*viên)|full\s*name|họ\s*tên)$/, /họ\s*(?:và|&)?\s*tên/);
+      const cMssv = pick(/^(mssv|mã\s*sv|mã\s*sinh\s*viên)$/, /mssv|mã\s*sv|mã\s*sinh\s*viên/);
+      const cUnit = pick(/^(đơn\s*vị|lớp|khoa|ngành|đơn\s*vị\s*\/\s*lớp|lớp\s*\/\s*khoa)$/, /đơn\s*vị|lớp|khoa|ngành/);
+      const cDept = pick(/^(ban|bộ\s*phận|ban\s*đăng\s*ký|nguyện\s*vọng|ban\s*nguyện\s*vọng)$/, /ban|bộ\s*phận|nguyện\s*vọng/);
+      const cPhone = pick(/^(sđt|số\s*điện\s*thoại|điện\s*thoại|zalo|phone|liên\s*hệ)$/, /sđt|điện\s*thoại|zalo|phone/);
+      const cEmail = pick(/^(email|địa\s*chỉ\s*email|mail)$/, /email|mail/);
+      const cStatus = pick(/^(trạng\s*thái|kết\s*quả|kết\s*quả\s*pv)$/, /trạng\s*thái|kết\s*quả/);
+      if (cName < 0) cName = cTime === 0 ? 1 : (cStt === 0 ? 1 : 0);
+      return { hdrIdx: bestIdx, rawHdr: rows[bestIdx]||[], cStt, cTime, cName, cMssv, cUnit, cDept, cPhone, cEmail, cStatus };
+    }
+
+    function matchDeptOption(raw) {
+      const depts = getAllDepts();
+      const hit = depts.find(d => sameDept(d, raw));
+      return hit || (raw || "").trim() || (depts[0] || "Chưa phân ban");
+    }
+
+    window.loadInterviewSheet = async (silent = false) => {
+      const intUrl = (S.settings.interviewSheetUrl || "").trim();
+      const apiUrl = (S.settings.interviewApiUrl || "").trim();
+      if (!intUrl && !apiUrl) {
+        S.intRows = []; S.intError = "";
+        if (!silent) toast("Chưa gắn link Trang tính trung gian! Bấm ⚙️ Cấu hình Phỏng vấn.", "warn");
+        render(); return;
+      }
+      if (S.intLoading) return;
+      S.intLoading = true; S.intError = "";
+      if (!silent) render();
+      try {
+        let rows = [];
+        if (apiUrl) {
+          const qs = new URLSearchParams({
+            action: "list",
+            secret: S.settings.interviewSecret || "",
+            intUrl,
+            _t: String(Date.now())
+          });
+          const resp = await fetch(`${apiUrl}${apiUrl.includes("?")?"&":"?"}${qs.toString()}`);
+          const data = await resp.json();
+          if (!data.ok) throw new Error(data.error || "Apps Script trả về lỗi.");
+          rows = (data.candidates || []).map(c => ({ ...c, key: makeCandidateKey(c) }));
+        } else {
+          const csvUrl = buildSheetCsvUrl(intUrl), sep = csvUrl.includes("?") ? "&" : "?";
+          const resp = await fetch(`${csvUrl}${sep}_t=${Date.now()}`);
+          if (!resp.ok) throw new Error(`Không đọc được trang tính trung gian (mã ${resp.status}).`);
+          const txt = await resp.text();
+          if (txt.trim().startsWith("<!DOCTYPE") || txt.includes("accounts.google.com")) throw new Error("Trang tính trung gian đang Riêng tư — hãy gắn link Apps Script hoặc bật Chia sẻ (Người xem).");
+          const parsed = parseCSV(txt);
+          if (parsed.length >= 2) {
+            const cols = detectIntCsvCols(parsed);
+            for (let i = cols.hdrIdx + 1; i < parsed.length; i++) {
+              const r = parsed[i], name = (r[cols.cName] || "").trim();
+              if (!name || /^\d+$/.test(name)) continue;
+              const extras = [];
+              for (let c = 0; c < cols.rawHdr.length; c++) {
+                if ([cols.cStt, cols.cTime, cols.cName, cols.cMssv, cols.cUnit, cols.cDept, cols.cPhone, cols.cEmail].includes(c)) continue;
+                const h = (cols.rawHdr[c]||"").trim(), v = (r[c]||"").trim();
+                if (h && v) extras.push({ q: h, a: v });
+              }
+              const obj = {
+                rowNumber: i + 1,
+                timestamp: cols.cTime >= 0 ? (r[cols.cTime]||"").trim() : "",
+                name,
+                mssv: cols.cMssv >= 0 ? (r[cols.cMssv]||"").trim() : "",
+                className: cols.cUnit >= 0 ? (r[cols.cUnit]||"").trim() : "",
+                dept: cols.cDept >= 0 ? (r[cols.cDept]||"").trim() : "",
+                phone: cols.cPhone >= 0 ? (r[cols.cPhone]||"").trim() : "",
+                email: cols.cEmail >= 0 ? (r[cols.cEmail]||"").trim() : "",
+                sheetStatus: cols.cStatus >= 0 ? (r[cols.cStatus]||"").trim() : "",
+                extras
+              };
+              obj.key = makeCandidateKey(obj);
+              rows.push(obj);
+            }
+          }
+        }
+        // Ẩn những dòng đã có chữ "Đã đạt" nếu người dùng chọn chế độ giữ lại trên Sheet trung gian
+        S.intRows = rows.filter(r => !/đã đạt/i.test(r.sheetStatus || ""));
+        S.settings.lastIntSync = Date.now();
+        if (!silent) toast(`🎙️ Đã tải ${S.intRows.length} ứng viên từ Trang tính trung gian!`, "success");
+      } catch (e) {
+        S.intError = e.message;
+        if (!silent) toast("Lỗi tải Trang tính trung gian: " + e.message, "error");
+      } finally {
+        S.intLoading = false;
+        render();
+      }
+    };
+
+    window.saveIntCfg = async () => {
+      if (!isBCN()) return toast("Chỉ Ban Chủ nhiệm mới cấu hình liên kết này!", "warn");
+      const next = {
+        ...S.settings,
+        interviewSheetUrl: ($("cfg-int-sh")?.value || "").trim(),
+        interviewApiUrl: ($("cfg-int-api")?.value || "").trim(),
+        interviewSecret: ($("cfg-int-sec")?.value || "").trim(),
+        interviewFormUrl: ($("cfg-int-form")?.value || "").trim()
+      };
+      await dbSave("settings", "config", next); S.settings = next;
+      logAction("settings", "Cập nhật liên kết Trang tính Phỏng vấn", next.interviewApiUrl ? "Đã gắn Apps Script" : "Chỉ đọc CSV");
+      toast("Đã lưu cấu hình Phỏng vấn!", "success");
+      await loadInterviewSheet(false);
+    };
+
+    window.testIntBridge = async () => {
+      const intUrl = ($("cfg-int-sh")?.value || S.settings.interviewSheetUrl || "").trim();
+      const apiUrl = ($("cfg-int-api")?.value || S.settings.interviewApiUrl || "").trim();
+      const secret = ($("cfg-int-sec")?.value || S.settings.interviewSecret || "").trim();
+      const memUrl = ($("cfg-sh")?.value || S.settings.sheetUrl || "").trim();
+      const st = $("int-test-st");
+      if (!apiUrl) {
+        if (st) { st.className = "text-xs font-bold p-2 rounded-lg border bg-rose-50 border-rose-200 text-rose-700"; st.textContent = "❌ Chưa dán Link Web App Apps Script (/exec). Hãy bấm 'Lấy mã Apps Script' để tạo trong 1 phút."; }
+        return;
+      }
+      if (st) { st.className = "text-xs font-bold p-2 rounded-lg border bg-blue-50 border-blue-200 text-blue-800 animate-pulse"; st.textContent = "⏳ Đang kiểm tra kết nối tới cả 2 Google Trang tính..."; }
+      try {
+        const qs = new URLSearchParams({ action: "ping", secret, intUrl, memUrl, _t: String(Date.now()) });
+        const resp = await fetch(`${apiUrl}${apiUrl.includes("?")?"&":"?"}${qs.toString()}`);
+        const d = await resp.json();
+        if (!d.ok) throw new Error(d.error || "Không kết nối được.");
+        if (st) {
+          st.className = "text-xs font-bold p-2.5 rounded-lg border bg-emerald-50 border-emerald-200 text-emerald-900 space-y-1";
+          st.innerHTML = `<div>✅ <b>Kết nối cầu nối Apps Script thành công!</b></div>
+            <div>• Sheet trung gian: ${d.intermediate ? `<b>${esc(d.intermediate.file)}</b> (tab "${esc(d.intermediate.tab)}" — ${d.intermediate.rows} dòng)` : "<span class='text-amber-700'>Chưa dán link</span>"}</div>
+            <div>• Sheet Thành viên: ${d.member ? `<b>${esc(d.member.file)}</b> (tab "${esc(d.member.tab)}" — ${d.member.rows} dòng)` : "<span class='text-amber-700'>Chưa dán link</span>"}</div>`;
+        }
+      } catch (e) {
+        if (st) { st.className = "text-xs font-bold p-2 rounded-lg border bg-rose-50 border-rose-200 text-rose-700"; st.textContent = "❌ " + e.message; }
+      }
+    };
+
+    window.openIntScriptGuideModal = () => {
+      const code = buildAppsScriptCode();
+      openModal("📋 Hướng dẫn & Mã Apps Script (Tự Ghi Đạt & Tự Xóa Chưa Đạt)", `<div class="space-y-3.5 text-xs">
+        <div class="p-3.5 rounded-2xl bg-violet-50 border border-violet-200 space-y-1.5 text-slate-700">
+          <div class="font-extrabold text-violet-950 text-sm">⚡ Cài đặt 1 lần duy nhất (mất ~2 phút, miễn phí vĩnh viễn):</div>
+          <ol class="list-decimal pl-4 space-y-1 font-semibold">
+            <li>Liên kết <b>Google Form tuyển thành viên</b> → <b>Trang tính trung gian</b> trên Drive (lọc sẵn các bạn pass vòng 1 vào tab này).</li>
+            <li>Mở <b>Trang tính trung gian</b> (bằng tài khoản Google có quyền chỉnh sửa cả 2 Sheet) → menu <b>Tiện ích mở rộng (Extensions)</b> → <b>Apps Script</b>.</li>
+            <li>Xóa hết code mặc định, dán toàn bộ đoạn mã bên dưới vào và bấm <b>Lưu (Ctrl+S)</b>.</li>
+            <li>Bấm nút <b>Triển khai (Deploy)</b> góc phải trên → <b>Tùy chọn triển khai mới</b> → chọn loại <b>Ứng dụng web (Web app)</b>:
+              <div class="pl-2 mt-0.5 text-indigo-800">• Thực thi dưới danh nghĩa: <b>Tôi (Me)</b><br/>• Ai có quyền truy cập: <b>Bất kỳ ai (Anyone)</b></div>
+            </li>
+            <li>Cấp quyền truy cập Google Sheets → Copy đường link <code>https://script.google.com/macros/s/.../exec</code> dán vào mục <b>Link Web App Apps Script</b> trong ⚙️ Cài đặt của web này.</li>
+          </ol>
+        </div>
+
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <span class="font-extrabold text-slate-800">Mã nguồn <code>Code.gs</code> (tự nhận diện cột & chống xóa nhầm dòng):</span>
+          <div class="flex gap-1.5">
+            <button onclick="copyAppsScriptCode()" class="btn px-3.5 py-1.5 rounded-xl bg-blue-600 text-white font-bold text-xs">📋 Copy toàn bộ mã</button>
+            <button onclick="dlAppsScriptCode()" class="btn px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-xs">⬇️ Tải file Code.gs</button>
+          </div>
+        </div>
+        <textarea id="as-code-box" readonly rows="13" class="w-full p-3 rounded-2xl bg-slate-950 text-cyan-200 font-mono-tech text-[11px] leading-relaxed border border-slate-700">${esc(code)}</textarea>
+      </div>`, "max-w-4xl");
+    };
+    window.copyAppsScriptCode = () => {
+      const code = buildAppsScriptCode();
+      navigator.clipboard?.writeText(code).then(() => toast("✅ Đã copy toàn bộ mã Apps Script!", "success"));
+    };
+    window.dlAppsScriptCode = () => {
+      const blob = new Blob([buildAppsScriptCode()], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "CLB_STEM_AppsScript.gs"; a.click();
+    };
+
+    function renderInterviewsTab() {
+      if (!isAnyMgr()) {
+        return `<div class="card p-8 max-w-xl mx-auto text-center space-y-4">
+          <div class="w-16 h-16 rounded-3xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white flex items-center justify-center text-3xl mx-auto shadow-lg">🎙️</div>
+          <h2 class="text-xl font-extrabold text-blue-950">Cổng Tuyển Thành Viên & Phỏng Vấn CLB STEM</h2>
+          <p class="text-xs sm:text-sm text-slate-600 font-semibold leading-relaxed">Danh sách ứng viên pass vòng 1, thông tin liên hệ và kết quả chấm phỏng vấn được bảo mật nội bộ cho <b>Ban Chủ nhiệm</b> và <b>Trưởng/Phó Ban</b>.</p>
+          <div class="flex flex-wrap justify-center gap-2">
+            ${S.settings.interviewFormUrl?`<a href="${esc(S.settings.interviewFormUrl)}" target="_blank" class="btn px-4 py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-indigo-600 text-white font-extrabold text-xs">📝 Mở Form Đăng ký ứng tuyển ↗</a>`:""}
+            <button onclick="openAdminLogin()" class="btn px-4 py-2.5 rounded-xl bg-slate-900 text-white font-extrabold text-xs">🔐 Đăng nhập BCN / Trưởng Ban</button>
+          </div>
+        </div>`;
+      }
+
+      const hasSheet = Boolean((S.settings.interviewSheetUrl || "").trim());
+      const hasApi = Boolean((S.settings.interviewApiUrl || "").trim());
+      const evalMap = new Map(S.interviews.map(x => [x.id, x]));
+      const passedList = S.interviews.filter(x => x.status === "passed").sort((a,b) => (b.decidedAt||0) - (a.decidedAt||0));
+      const failedList = S.interviews.filter(x => x.status === "failed").sort((a,b) => (b.decidedAt||0) - (a.decidedAt||0));
+      const q = normStr(S.intSearch || "");
+
+      const pendingFiltered = S.intRows
+        .filter(c => S.intFilterDept === "ALL" || sameDept(c.dept, S.intFilterDept))
+        .filter(c => !q || normStr(`${c.name} ${c.mssv} ${c.className} ${c.dept} ${c.phone} ${c.email}`).includes(q));
+
+      const historyList = (S.intSubTab === "passed" ? passedList : failedList)
+        .filter(c => S.intFilterDept === "ALL" || sameDept(c.dept, S.intFilterDept))
+        .filter(c => !q || normStr(`${c.name} ${c.mssv} ${c.className} ${c.dept} ${c.note} ${c.failReason}`).includes(q));
+
+      return `<div class="space-y-4">
+        <!-- Header điều khiển Phỏng vấn -->
+        <div class="card p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap justify-between items-start gap-3">
+            <div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <h2 class="text-lg font-extrabold text-blue-950">🎙️ Phỏng vấn & Tuyển Thành viên (Vòng 2)</h2>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${hasApi?"bg-emerald-100 text-emerald-800":"bg-amber-100 text-amber-900"}">${hasApi?"⚡ Tự động Ghi Đạt & Xóa Chưa Đạt":"⚠️ Chưa gắn Apps Script"}</span>
+              </div>
+              <p class="text-xs text-slate-500 font-semibold mt-0.5">Luồng: <b>Google Form</b> → <b>Trang tính trung gian (Pass Vòng 1)</b> → Chấm trên web: <b>✅ Đạt</b> tự ghi sang Sheet Thành viên CLB • <b>❌ Chưa đạt</b> tự xóa khỏi Sheet trung gian.</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="loadInterviewSheet(false)" class="btn px-3 py-1.5 rounded-xl bg-violet-600 text-white font-bold text-xs">${S.intLoading?"⏳ Đang tải...":"🔄 Tải DS Trung gian"}</button>
+              ${S.settings.interviewFormUrl?`<a href="${esc(S.settings.interviewFormUrl)}" target="_blank" class="btn px-3 py-1.5 rounded-xl bg-fuchsia-50 text-fuchsia-800 border border-fuchsia-200 font-bold text-xs">📝 Form ĐK ↗</a>`:""}
+              ${S.settings.interviewSheetUrl?`<a href="${esc(S.settings.interviewSheetUrl)}" target="_blank" class="btn px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">📊 Mở Sheet Trung gian ↗</a>`:""}
+              ${isBCN()?`<button onclick="openIntConfigModal()" class="btn px-3 py-1.5 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 font-bold text-xs">⚙️ Liên kết Sheet</button>`:""}
+              <button onclick="openIntScriptGuideModal()" class="btn px-3 py-1.5 rounded-xl bg-slate-900 text-cyan-300 font-bold text-xs">📋 Mã Apps Script</button>
+              <button onclick="expInterviewExcel()" class="btn px-3 py-1.5 rounded-xl bg-sky-50 text-sky-800 border border-sky-200 font-bold text-xs">📊 Excel</button>
+            </div>
+          </div>
+
+          ${(!hasSheet || !hasApi) ? `<div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap justify-between items-center gap-2 text-xs">
+            <div class="font-bold text-amber-950">
+              ${!hasSheet ? "📌 Bước 1: Dán link <b>Trang tính trung gian</b> (được liên kết từ Google Form) và <b>Link Apps Script</b> để bắt đầu." : "📌 Bạn đã gắn link Trang tính trung gian. Hãy dán thêm <b>Link Apps Script</b> để bật tự động ghi vào Sheet Thành viên & tự xóa dòng khi bấm Đạt / Chưa đạt!"}
+            </div>
+            ${isBCN()?`<button onclick="openIntConfigModal()" class="btn px-3 py-1.5 rounded-xl bg-amber-500 text-white font-extrabold text-xs">⚙️ Cấu hình ngay</button>`:""}
+          </div>` : ""}
+
+          ${S.intError ? `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">❌ ${esc(S.intError)}</div>` : ""}
+
+          <!-- 3 Sub-tabs + Search -->
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <div class="flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 border">
+              <button onclick="S.intSubTab='pending';render()" class="btn px-3 py-1.5 rounded-lg font-extrabold text-xs ${S.intSubTab==="pending"?"bg-violet-600 text-white shadow-sm":"text-slate-700"}">⏳ Chờ phỏng vấn (${S.intRows.length})</button>
+              <button onclick="S.intSubTab='passed';render()" class="btn px-3 py-1.5 rounded-lg font-extrabold text-xs ${S.intSubTab==="passed"?"bg-emerald-600 text-white shadow-sm":"text-slate-700"}">✅ Đã Đạt (${passedList.length})</button>
+              <button onclick="S.intSubTab='failed';render()" class="btn px-3 py-1.5 rounded-lg font-extrabold text-xs ${S.intSubTab==="failed"?"bg-rose-600 text-white shadow-sm":"text-slate-700"}">❌ Chưa Đạt (${failedList.length})</button>
+            </div>
+            <input value="${esc(S.intSearch)}" oninput="S.intSearch=this.value;render()" placeholder="🔍 Tìm tên ứng viên, MSSV, lớp, SĐT..." class="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl border border-blue-200 text-xs font-bold" />
+            <select onchange="S.intFilterDept=this.value;render()" class="px-2.5 py-1.5 rounded-xl border border-blue-200 text-xs font-bold bg-white">
+              <option value="ALL">Mọi Ban nguyện vọng</option>
+              ${getAllDepts().map(d=>`<option value="${esc(d)}" ${S.intFilterDept===d?"selected":""}>${esc(d)}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+
+        <!-- Nội dung danh sách -->
+        ${S.intSubTab === "pending" ? (
+          pendingFiltered.length ? `<div class="grid md:grid-cols-2 gap-4">${pendingFiltered.map((c, idx) => {
+            const evRec = evalMap.get(c.key);
+            const busy = S.intBusyKey === c.key;
+            const totalSc = evRec && (Number(evRec.sc1)||Number(evRec.sc2)||Number(evRec.sc3)) ? ((Number(evRec.sc1)||0) + (Number(evRec.sc2)||0) + (Number(evRec.sc3)||0)) : null;
+            return `<div class="card p-4 flex flex-col justify-between gap-3 border-violet-200/80">
+              <div class="space-y-2.5">
+                <div class="flex justify-between items-start gap-2">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-mono-tech text-[10px] font-bold">Dòng #${c.rowNumber}</span>
+                      ${c.dept?`<span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${deptCls(c.dept)}">🏷️ ${esc(c.dept)}</span>`:""}
+                      ${totalSc!==null?`<span class="px-2 py-0.5 rounded-lg bg-indigo-100 text-indigo-800 font-mono-tech text-[10px] font-extrabold">⭐ ${totalSc}/30đ</span>`:""}
+                    </div>
+                    <h3 class="text-base font-extrabold text-blue-950 mt-1">${esc(c.name)}</h3>
+                    <div class="text-xs text-slate-600 font-semibold">${esc([c.className, c.mssv].filter(Boolean).join(" • ") || "Chưa có lớp/MSSV")}</div>
+                    <div class="text-[11px] text-slate-500 font-semibold">${[c.phone?`📞 ${c.phone}`:"", c.email?`✉️ ${c.email}`:"", c.timestamp?`🕒 ${c.timestamp}`:""].filter(Boolean).map(esc).join(" • ")}</div>
+                  </div>
+                  <button onclick="openIntNoteModal(${idx})" class="btn px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold text-xs shrink-0">📝 Chấm điểm</button>
+                </div>
+
+                ${(c.extras||[]).length ? `<details class="bg-slate-50 rounded-xl border p-2.5 text-xs">
+                  <summary class="cursor-pointer font-extrabold text-blue-900">📄 Câu trả lời Google Form (${c.extras.length} mục)</summary>
+                  <div class="mt-2 space-y-1.5 max-h-44 overflow-y-auto c-scroll pr-1">
+                    ${c.extras.map(ex => `<div class="bg-white p-2 rounded-lg border"><div class="text-[10px] font-extrabold text-slate-500">${esc(ex.q)}</div><div class="text-xs text-slate-800 whitespace-pre-wrap mt-0.5">${esc(ex.a)}</div></div>`).join("")}
+                  </div>
+                </details>` : ""}
+
+                ${evRec?.note ? `<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950"><b>🗒️ Nhận xét PV (${esc(evRec.scoredBy||"BCN")}):</b> ${esc(evRec.note)}</div>` : ""}
+              </div>
+
+              <div class="flex flex-wrap gap-2 pt-2.5 border-t">
+                <button ${busy?"disabled":""} onclick="openPassCandidateModal(${idx})" class="btn flex-1 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-extrabold text-xs shadow-sm disabled:opacity-50">${busy?"⏳ Đang xử lý...":"✅ Đạt — Ghi vào Sheet Thành viên"}</button>
+                <button ${busy?"disabled":""} onclick="openFailCandidateModal(${idx})" class="btn px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-extrabold text-xs disabled:opacity-50">❌ Chưa đạt (Xóa)</button>
+              </div>
+            </div>`;
+          }).join("")}</div>` : `<div class="card p-10 text-center text-slate-400 font-bold text-sm">${S.intLoading?"⏳ Đang tải danh sách ứng viên từ Trang tính trung gian...":"Hiện chưa có ứng viên nào đang chờ phỏng vấn trong Trang tính trung gian."}</div>`
+        ) : (
+          historyList.length ? `<div class="card p-4 overflow-x-auto"><table class="w-full text-xs sm:text-sm text-left"><thead class="text-xs text-slate-500 bg-slate-50 border-y">
+            <tr><th class="py-2 px-2">Ứng viên</th><th class="px-2">Lớp / MSSV</th><th class="px-2">Ban / Chức vụ</th><th class="px-2">Điểm & Nhận xét</th><th class="px-2">Người duyệt</th>${isBCN()?`<th class="px-2 text-right">Xóa</th>`:""}</tr>
+          </thead><tbody class="divide-y">${historyList.map(h => {
+            const sc = (Number(h.sc1)||Number(h.sc2)||Number(h.sc3)) ? `${(Number(h.sc1)||0)+(Number(h.sc2)||0)+(Number(h.sc3)||0)}/30đ` : "—";
+            return `<tr class="hover:bg-blue-50/40">
+              <td class="py-2.5 px-2"><div class="font-extrabold text-slate-900">${esc(h.name)}</div><div class="text-[10px] text-slate-500">${esc([h.phone, h.email].filter(Boolean).join(" • "))}</div></td>
+              <td class="px-2 text-xs text-slate-600 font-semibold">${esc([h.className, h.mssv].filter(Boolean).join(" • ") || "—")}</td>
+              <td class="px-2"><span class="px-2 py-0.5 rounded-lg text-[10px] font-bold ${deptCls(h.dept)}">${esc(h.dept||"—")}</span> ${h.role?`<span class="text-[11px] font-bold text-indigo-700">• ${esc(h.role)}</span>`:""}</td>
+              <td class="px-2 text-xs"><span class="font-mono-tech font-extrabold text-indigo-700">${sc}</span> ${h.note||h.failReason?`<div class="text-slate-600">${esc(h.failReason||h.note)}</div>`:""}</td>
+              <td class="px-2 text-[11px] text-slate-500 font-semibold">${esc(h.decidedBy||"")}<br/>${fmtT(h.decidedAt)}</td>
+              ${isBCN()?`<td class="px-2 text-right"><button onclick="delIntHistory('${h.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-bold">🗑️</button></td>`:""}
+            </tr>`;
+          }).join("")}</tbody></table></div>` : `<div class="card p-10 text-center text-slate-400 font-bold text-sm">Chưa có lịch sử ứng viên ở mục này.</div>`
+        )}
+      </div>`;
+    }
+
+    window.openIntConfigModal = () => {
+      if (!isBCN()) return toast("Chỉ Ban Chủ nhiệm mới cấu hình liên kết!", "warn");
+      openModal("⚙️ Cấu hình Liên kết Phỏng vấn (Form ↔ Sheet Trung gian ↔ Sheet TV)", `<div class="space-y-3.5 text-xs">
+        <div class="p-3 rounded-xl bg-violet-50 border border-violet-200 font-semibold text-violet-950">
+          Luồng tự động: <b>Google Form</b> → <b>Trang tính trung gian</b> → Bấm <b>✅ Đạt</b> tự điền sang <b>Sheet Thành viên</b> • Bấm <b>❌ Chưa đạt</b> tự xóa khỏi <b>Sheet trung gian</b>.
+        </div>
+        <div class="space-y-2.5">
+          <div><label class="block font-extrabold text-slate-700 mb-1">1. Link Google Sheet Trung gian (Chứa DS Pass vòng 1 từ Google Form) *</label><input id="cfg-int-sh" value="${esc(S.settings.interviewSheetUrl||"")}" placeholder="https://docs.google.com/spreadsheets/d/.../edit#gid=..." class="w-full px-3 py-2 rounded-xl border-2 border-violet-200 bg-white font-semibold" /></div>
+          <div><label class="block font-extrabold text-slate-700 mb-1">2. Link Web App Google Apps Script (/exec — dùng để Ghi & Xóa tự động) *</label><input id="cfg-int-api" value="${esc(S.settings.interviewApiUrl||"")}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border-2 border-violet-200 bg-white font-semibold" /></div>
+          <div class="grid sm:grid-cols-2 gap-2">
+            <div><label class="block font-extrabold text-slate-700 mb-1">3. Mã bảo mật cầu nối (khớp SECRET_KEY)</label><input id="cfg-int-sec" value="${esc(S.settings.interviewSecret||"STEM2026")}" class="w-full px-3 py-2 rounded-xl border bg-white font-bold" /></div>
+            <div><label class="block font-extrabold text-slate-700 mb-1">4. Link Google Form ứng tuyển (tùy chọn)</label><input id="cfg-int-form" value="${esc(S.settings.interviewFormUrl||"")}" placeholder="https://docs.google.com/forms/d/..." class="w-full px-3 py-2 rounded-xl border bg-white font-semibold" /></div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-semibold">
+            📊 <b>Sheet Thành viên đích hiện tại:</b> ${S.settings.sheetUrl ? `<a href="${esc(S.settings.sheetUrl)}" target="_blank" class="underline font-bold">Đã liên kết ↗</a>` : `<span class="text-rose-600 font-extrabold">Chưa gắn! Hãy gắn trong ⚙️ Cài đặt.</span>`}
+          </div>
+        </div>
+        <div id="int-test-st" class="hidden text-xs font-bold p-2 rounded-lg border"></div>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button type="button" onclick="saveIntCfg()" class="btn px-4 py-2 rounded-xl bg-violet-600 text-white font-extrabold">💾 Lưu & Tải danh sách</button>
+          <button type="button" onclick="testIntBridge()" class="btn px-4 py-2 rounded-xl bg-emerald-600 text-white font-extrabold">🧪 Kiểm tra kết nối 2 Sheet</button>
+          <button type="button" onclick="openIntScriptGuideModal()" class="btn px-4 py-2 rounded-xl bg-slate-900 text-cyan-300 font-extrabold">📋 Xem & Copy mã Apps Script</button>
+        </div>
+      </div>`, "max-w-2xl");
+    };
+
+    function getFilteredPendingCandidate(idx) {
+      const q = normStr(S.intSearch || "");
+      const list = S.intRows
+        .filter(c => S.intFilterDept === "ALL" || sameDept(c.dept, S.intFilterDept))
+        .filter(c => !q || normStr(`${c.name} ${c.mssv} ${c.className} ${c.dept} ${c.phone} ${c.email}`).includes(q));
+      return list[idx] || null;
+    }
+
+    window.openIntNoteModal = idx => {
+      const c = getFilteredPendingCandidate(idx); if (!c) return;
+      const ev = S.interviews.find(x => x.id === c.key) || {};
+      openModal(`📝 Chấm điểm & Nhận xét PV — ${esc(c.name)}`, `<form onsubmit="saveIntNote(event,${idx})" class="space-y-3">
+        <div class="grid grid-cols-3 gap-2 text-xs font-bold">
+          <div><label class="block mb-1 text-slate-600">Chuyên môn / Kỹ năng (0-10)</label><input id="in-s1" type="number" min="0" max="10" step="0.5" value="${ev.sc1 ?? ""}" class="w-full px-3 py-2 rounded-xl border-2 border-blue-200 font-extrabold text-sm" /></div>
+          <div><label class="block mb-1 text-slate-600">Giao tiếp / Tự tin (0-10)</label><input id="in-s2" type="number" min="0" max="10" step="0.5" value="${ev.sc2 ?? ""}" class="w-full px-3 py-2 rounded-xl border-2 border-blue-200 font-extrabold text-sm" /></div>
+          <div><label class="block mb-1 text-slate-600">Tinh thần / Cam kết (0-10)</label><input id="in-s3" type="number" min="0" max="10" step="0.5" value="${ev.sc3 ?? ""}" class="w-full px-3 py-2 rounded-xl border-2 border-blue-200 font-extrabold text-sm" /></div>
+        </div>
+        <textarea id="in-nt" rows="3" placeholder="Nhận xét phỏng vấn, điểm mạnh / cần lưu ý..." class="w-full p-2.5 rounded-xl border-2 border-blue-200 text-sm">${esc(ev.note || "")}</textarea>
+        <button class="btn w-full py-2.5 rounded-xl bg-indigo-600 text-white font-bold">💾 Lưu điểm & nhận xét</button>
+      </form>`, "max-w-lg");
+    };
+    window.saveIntNote = async (e, idx) => {
+      e.preventDefault();
+      const c = getFilteredPendingCandidate(idx); if (!c) return;
+      const old = S.interviews.find(x => x.id === c.key) || {};
+      await dbSave("interviews", c.key, {
+        ...old, ...c, status: old.status || "pending",
+        sc1: $("in-s1").value === "" ? "" : +$("in-s1").value,
+        sc2: $("in-s2").value === "" ? "" : +$("in-s2").value,
+        sc3: $("in-s3").value === "" ? "" : +$("in-s3").value,
+        note: $("in-nt").value.trim(),
+        scoredBy: S.auth?.label || "BCN", scoredAt: Date.now()
+      });
+      closeModal(); toast(`Đã lưu nhận xét phỏng vấn cho ${c.name}!`, "success");
+    };
+
+    window.openPassCandidateModal = idx => {
+      if (!isAnyMgr()) return openAdminLogin();
+      const c = getFilteredPendingCandidate(idx); if (!c) return;
+      if (!S.settings.interviewApiUrl) {
+        toast("Cần gắn Link Apps Script trước để tự động ghi vào Sheet Thành viên!", "warn");
+        return isBCN() ? openIntConfigModal() : openIntScriptGuideModal();
+      }
+      if (!S.settings.sheetUrl) return toast("Chưa gắn link Google Sheet Thành viên CLB trong ⚙️ Cài đặt!", "warn");
+      const defDept = matchDeptOption(c.dept);
+      openModal(`✅ Xác nhận ĐẠT Phỏng vấn — ${esc(c.name)}`, `<form onsubmit="confirmPassCandidate(event,${idx})" class="space-y-3">
+        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900">
+          Khi xác nhận, thông tin dưới đây sẽ được <b>tự động ghi vào Google Trang tính Danh sách Thành viên CLB</b> và đồng bộ về web ngay lập tức.
+        </div>
+        <div class="grid sm:grid-cols-2 gap-2">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Họ và tên *</label><input id="ps-name" required value="${esc(c.name)}" class="w-full px-3 py-2 rounded-xl border-2 border-emerald-200 font-bold text-sm" /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Đơn vị / Lớp</label><input id="ps-unit" value="${esc(c.className||"")}" class="w-full px-3 py-2 rounded-xl border font-bold text-sm" /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">MSSV</label><input id="ps-mssv" value="${esc(c.mssv||"")}" class="w-full px-3 py-2 rounded-xl border font-bold text-sm" /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">SĐT / Zalo</label><input id="ps-phone" value="${esc(c.phone||"")}" class="w-full px-3 py-2 rounded-xl border font-bold text-sm" /></div>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-2">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Ban phân công chính thức *</label>
+            <select id="ps-dept" class="w-full px-3 py-2 rounded-xl border-2 border-blue-200 font-bold text-sm bg-white">
+              ${[...new Set([...getAllDepts(), defDept, "Chưa phân ban"])].filter(Boolean).map(d=>`<option value="${esc(d)}" ${sameDept(defDept,d)?"selected":""}>${esc(d)}</option>`).join("")}
+            </select>
+          </div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Chức vụ</label><input id="ps-role" value="Thành viên" class="w-full px-3 py-2 rounded-xl border font-bold text-sm" /></div>
+        </div>
+        <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+          <input id="ps-rem" type="checkbox" checked class="w-4 h-4 accent-emerald-600" />
+          Tự động xóa khỏi Trang tính trung gian sau khi đã ghi sang Sheet Thành viên
+        </label>
+        <button id="ps-btn" class="btn w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-extrabold text-sm">✅ Xác nhận ĐẠT & Ghi vào Sheet Thành viên</button>
+      </form>`, "max-w-xl");
+    };
+
+    window.confirmPassCandidate = async (e, idx) => {
+      e.preventDefault();
+      const c = getFilteredPendingCandidate(idx); if (!c) return;
+      const btn = $("ps-btn"); if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang ghi sang Google Sheet Thành viên..."; }
+      S.intBusyKey = c.key;
+      const payloadCand = {
+        rowNumber: c.rowNumber,
+        timestamp: c.timestamp || "",
+        name: $("ps-name").value.trim(),
+        className: $("ps-unit").value.trim(),
+        mssv: $("ps-mssv").value.trim(),
+        phone: $("ps-phone").value.trim(),
+        email: c.email || "",
+        dept: $("ps-dept").value,
+        role: $("ps-role").value.trim() || "Thành viên"
+      };
+      const removeFromIntermediate = $("ps-rem").checked;
+      try {
+        const resp = await fetch(S.settings.interviewApiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "pass",
+            secret: S.settings.interviewSecret || "",
+            intUrl: S.settings.interviewSheetUrl || "",
+            memUrl: S.settings.sheetUrl || "",
+            removeFromIntermediate,
+            candidate: payloadCand
+          })
+        });
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.error || "Apps Script báo lỗi khi ghi Sheet.");
+
+        const oldEv = S.interviews.find(x => x.id === c.key) || {};
+        await dbSave("interviews", c.key, {
+          ...oldEv, ...payloadCand, status: "passed",
+          decidedBy: S.auth?.label || "BCN", decidedAt: Date.now()
+        });
+        // Thêm ngay vào danh sách thành viên web + đồng bộ lại Sheet thành viên
+        const mid = "sh_" + normKey(payloadCand.mssv || payloadCand.name);
+        if (!S.members.some(m => m.id === mid || normKey(m.name) === normKey(payloadCand.name))) {
+          await dbSave("members", mid, {
+            order: S.members.length + 1, name: payloadCand.name, mssv: payloadCand.mssv,
+            className: payloadCand.className, dept: payloadCand.dept, role: payloadCand.role,
+            phone: payloadCand.phone, source: "sheet", updatedAt: Date.now()
+          });
+        }
+        logAction("interview", `ĐẠT phỏng vấn → Chuyển Sheet TV: ${payloadCand.name}`, `${payloadCand.dept} (${payloadCand.role})`);
+        closeModal();
+        toast(`🎉 ${payloadCand.name} đã ĐẠT và được tự động ghi vào Sheet Thành viên CLB!`, "success");
+        await loadInterviewSheet(true);
+        syncFromSheet(true);
+      } catch (err) {
+        toast("Lỗi chuyển sang Sheet Thành viên: " + err.message, "error");
+        if (btn) { btn.disabled = false; btn.textContent = "✅ Xác nhận ĐẠT & Ghi vào Sheet Thành viên"; }
+      } finally {
+        S.intBusyKey = ""; render();
+      }
+    };
+
+    window.openFailCandidateModal = idx => {
+      if (!isAnyMgr()) return openAdminLogin();
+      const c = getFilteredPendingCandidate(idx); if (!c) return;
+      if (!S.settings.interviewApiUrl) {
+        toast("Cần gắn Link Apps Script trước để tự động xóa dòng trên Trang tính trung gian!", "warn");
+        return isBCN() ? openIntConfigModal() : openIntScriptGuideModal();
+      }
+      openModal(`❌ Xác nhận CHƯA ĐẠT — ${esc(c.name)}`, `<form onsubmit="confirmFailCandidate(event,${idx})" class="space-y-3">
+        <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800">
+          ⚠️ Khi bấm xác nhận, hệ thống sẽ <b>tự động xóa dòng của "${esc(c.name)}" khỏi Google Trang tính trung gian</b> (lịch sử vẫn được lưu nội bộ trên web để BCN đối chiếu).
+        </div>
+        <textarea id="fl-rs" rows="3" placeholder="Lý do / ghi chú nội bộ (tuỳ chọn)..." class="w-full p-2.5 rounded-xl border-2 border-rose-200 text-sm"></textarea>
+        <button id="fl-btn" class="btn w-full py-2.5 rounded-xl bg-rose-600 text-white font-extrabold text-sm">🗑️ Xác nhận Chưa đạt & Xóa khỏi Sheet trung gian</button>
+      </form>`, "max-w-md");
+    };
+
+    window.confirmFailCandidate = async (e, idx) => {
+      e.preventDefault();
+      const c = getFilteredPendingCandidate(idx); if (!c) return;
+      const btn = $("fl-btn"); if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang xóa khỏi Google Sheet trung gian..."; }
+      S.intBusyKey = c.key;
+      const failReason = $("fl-rs").value.trim();
+      try {
+        const resp = await fetch(S.settings.interviewApiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "fail",
+            secret: S.settings.interviewSecret || "",
+            intUrl: S.settings.interviewSheetUrl || "",
+            candidate: { rowNumber: c.rowNumber, timestamp: c.timestamp || "", name: c.name, mssv: c.mssv || "", phone: c.phone || "" }
+          })
+        });
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.error || "Apps Script báo lỗi khi xóa dòng.");
+
+        const oldEv = S.interviews.find(x => x.id === c.key) || {};
+        await dbSave("interviews", c.key, {
+          ...oldEv, ...c, status: "failed", failReason,
+          decidedBy: S.auth?.label || "BCN", decidedAt: Date.now()
+        });
+        logAction("interview", `CHƯA ĐẠT → Xóa khỏi Sheet trung gian: ${c.name}`, failReason || c.dept || "");
+        closeModal();
+        toast(`🗑️ Đã xóa ${c.name} khỏi Trang tính trung gian!`, "info");
+        await loadInterviewSheet(true);
+      } catch (err) {
+        toast("Lỗi xóa trên Trang tính trung gian: " + err.message, "error");
+        if (btn) { btn.disabled = false; btn.textContent = "🗑️ Xác nhận Chưa đạt & Xóa khỏi Sheet trung gian"; }
+      } finally {
+        S.intBusyKey = ""; render();
+      }
+    };
+
+    window.delIntHistory = async id => {
+      if (!isBCN()) return;
+      if (await confirmBox("Xóa lịch sử ứng viên?", "Xóa bản ghi này khỏi lịch sử phỏng vấn trên web?")) await dbDel("interviews", id);
+    };
+
+    window.expInterviewExcel = () => {
+      if (!window.XLSX) return toast("Thiếu thư viện Excel.", "error");
+      const wb = XLSX.utils.book_new();
+      const ws1 = XLSX.utils.json_to_sheet(S.intRows.map((c,i) => ({
+        STT: i+1, "Họ tên": c.name, "Lớp / Đơn vị": c.className||"", "MSSV": c.mssv||"", "Ban nguyện vọng": c.dept||"", "SĐT": c.phone||"", "Email": c.email||"", "Thời gian ĐK": c.timestamp||""
+      })));
+      XLSX.utils.book_append_sheet(wb, ws1, "ChoPhongVan");
+      const ws2 = XLSX.utils.json_to_sheet(S.interviews.filter(x=>x.status==="passed"||x.status==="failed").map((h,i) => ({
+        STT: i+1, "Kết quả": h.status==="passed"?"Đạt":"Chưa đạt", "Họ tên": h.name, "Lớp / Đơn vị": h.className||"", "MSSV": h.mssv||"", "Ban": h.dept||"", "Chức vụ": h.role||"", "Nhận xét / Lý do": h.failReason||h.note||"", "Người duyệt": h.decidedBy||"", "Thời gian": fmtT(h.decidedAt)
+      })));
+      XLSX.utils.book_append_sheet(wb, ws2, "KetQuaPV");
+      XLSX.writeFile(wb, `PhongVan_CLB_STEM_${new Date().toISOString().slice(0,10)}.xlsx`);
+    };
+
     window.render = render;
     (async function boot() {
       const qs = new URLSearchParams(location.search);
@@ -4825,9 +5639,10 @@
       }
       await initDB();
       render();
+      if (S.settings.interviewSheetUrl || S.settings.interviewApiUrl) loadInterviewSheet(true);
       setInterval(() => { if (S.settings.sheetUrl && !document.hidden) syncFromSheet(true); }, 90000);
-      // Tự cập nhật trạng thái đóng/mở cổng xin phép họp mỗi 30 giây khi đang ở tab Họp
       setInterval(() => { if (S.view === "main" && S.tab === "meetings" && $("app-modal").classList.contains("hidden")) render(); }, 30000);
+      setInterval(() => { if (S.view === "main" && S.tab === "interviews" && (S.settings.interviewSheetUrl || S.settings.interviewApiUrl) && !document.hidden && $("app-modal").classList.contains("hidden")) loadInterviewSheet(true); }, 60000);
     })();
   </script>
 </body>
