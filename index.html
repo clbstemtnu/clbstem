@@ -218,11 +218,9 @@
       });
     }
 
-    // Chuẩn hóa nhiệm vụ cũ/mới để tương thích 100% không mất dữ liệu trước đó
     function normTask(t) {
       if (t.mode === "individual") return { ...t, mode: "individual", assignees: Array.isArray(t.assignees) ? t.assignees : [] };
       if (t.mode === "group" || Array.isArray(t.groups)) return { ...t, mode: "group", groups: Array.isArray(t.groups) ? t.groups : [] };
-      // Tương thích ngược các nhiệm vụ dạng cũ (1 đội duy nhất)
       return {
         ...t, mode: "group",
         groups: [{
@@ -238,7 +236,14 @@
       };
     }
 
-    // Lấy danh sách ID thành viên đã tham gia trong 1 nhiệm vụ
+    // Phân loại nhiệm vụ vào 2 ô: Đang thực hiện vs Đã hoàn thành
+    function isTaskDone(t) {
+      if (t.manualStatus === "completed") return true;
+      if (t.manualStatus === "active") return false;
+      const units = t.mode === "group" ? (t.groups || []) : (t.assignees || []);
+      return units.length > 0 && units.every(u => u.status === "approved");
+    }
+
     function getTaskParticipantIds(rawT) {
       const t = normTask(rawT), set = new Set();
       if (t.mode === "group") (t.groups||[]).forEach(g => (g.memberIds||[]).forEach(id => set.add(id)));
@@ -246,7 +251,6 @@
       return set;
     }
 
-    // Thống kê tần suất tham gia toàn CLB của từng thành viên để phân bổ cho đều
     function buildMemberWorkloadMap() {
       const map = {};
       S.members.forEach(m => { map[m.id] = { taskCount: 0, actCount: 0, meetCount: 0, taskTitles: [] }; });
@@ -349,7 +353,7 @@
 
     window.syncFromSheet = async (silent = false) => {
       const rawUrl = S.settings.sheetUrl;
-      if (!rawUrl) { if (!silent) toast("Chưa gắn link Google Sheet! Bấm 🔗 Dán link Sheet trước.", "warn"); return; }
+      if (!rawUrl) { if (!silent) toast("Chưa gắn link Google Sheet! Bấm ⚙️ Cài đặt để dán link.", "warn"); return; }
       if (S.syncingSheet) return;
       S.syncingSheet = true;
       if (!silent) toast("🔄 Đang đồng bộ danh sách từ Google Sheets...", "info");
@@ -452,7 +456,7 @@
       $("app-root").innerHTML = `<div class="flex flex-wrap gap-2 mb-4">${tabs.map(([id,l])=>`<button onclick="setTab('${id}')" class="btn px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm ${S.tab===id?"bg-blue-600 text-white shadow":"bg-white text-slate-700 border border-blue-100 hover:bg-blue-50"}">${l}</button>`).join("")}</div>${body}`;
     }
 
-    // --- TAB 1: THÀNH VIÊN (CÓ CỘT NHIỆM VỤ & PHÂN BỔ) ---
+    // --- TAB 1: THÀNH VIÊN ---
     function deptCls(d) {
       const l = (d||"").toLowerCase();
       if (l.includes("chủ nhiệm")) return "bg-indigo-100 text-indigo-800";
@@ -515,7 +519,7 @@
     window.saveManMem = async e => { e.preventDefault(); await dbSave("members",uid("mem"),{name:$("mm-n").value.trim(),className:$("mm-c").value.trim(),dept:$("mm-d").value.trim()||"Chưa phân ban",role:$("mm-r").value.trim()||"Thành viên",source:"manual",updatedAt:Date.now()}); closeModal(); toast("Đã thêm!","success"); };
     window.delMem = async id => { if (await confirmBox("Xóa thành viên?", "Xóa khỏi danh sách trên web?")) await dbDel("members", id); };
 
-    // --- TAB 2 & 3: ĐIỂM DANH HỌP & HOẠT ĐỘNG (RIÊNG BIỆT) ---
+    // --- TAB 2 & 3: ĐIỂM DANH HỌP & HOẠT ĐỘNG ---
     function renderAttTab(kind) {
       const isM = kind === "meetings", list = [...S[kind]].sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt||0)-(a.createdAt||0));
       const sk = isM ? "selMeetingId" : "selActivityId";
@@ -608,7 +612,7 @@
     window.delProof = async id => { if(await confirmBox("Xóa minh chứng?","Xóa bản ghi này?")) await dbDel("proofs",id); };
 
     // =========================================================================
-    // 6. TAB 5: NHIỆM VỤ & TIẾN ĐỘ (LÀM VIỆC NHÓM + CÁ NHÂN + TÌM KIẾM + PHÂN BỔ ĐỀU)
+    // 6. TAB 5: NHIỆM VỤ & TIẾN ĐỘ (CHIA 2 Ô: ĐANG THỰC HIỆN & ĐÃ HOÀN THÀNH)
     // =========================================================================
     const ST_META = {
       todo: ["Chưa bắt đầu", "bg-slate-100 text-slate-600"],
@@ -622,17 +626,20 @@
       const wMap = buildMemberWorkloadMap();
       const zeroCount = S.members.filter(m => (wMap[m.id]?.taskCount || 0) === 0).length;
       const busyCount = S.members.filter(m => (wMap[m.id]?.taskCount || 0) >= 3).length;
-      const tasks = S.tasks.map(normTask)
+      const allTasks = S.tasks.map(normTask)
         .filter(t => S.filterTaskAct==="ALL" || t.activityId===S.filterTaskAct)
         .filter(t => S.filterTaskMode==="ALL" || t.mode===S.filterTaskMode)
         .sort((a,b) => (b.updatedAt||b.createdAt||0) - (a.updatedAt||a.createdAt||0));
+
+      const activeTasks = allTasks.filter(t => !isTaskDone(t));
+      const doneTasks = allTasks.filter(t => isTaskDone(t));
 
       return `<div class="space-y-4">
         <div class="card p-4 space-y-3">
           <div class="flex flex-wrap justify-between items-center gap-3">
             <div>
               <h2 class="text-lg font-extrabold text-blue-950">📋 Nhiệm vụ & Tiến độ (Nhóm & Cá nhân)</h2>
-              <p class="text-xs text-slate-500 font-semibold">Theo dõi tiến độ, Link Canva/File và cân đối số lượng tham gia để phân bổ đều cho cả CLB.</p>
+              <p class="text-xs text-slate-500 font-semibold">Tách riêng 2 ô <b>Đang thực hiện</b> và <b>Đã hoàn thành</b>; theo dõi Link Canva/File và phân bổ đều cho cả CLB.</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <button onclick="openFairnessDashboard()" class="btn px-3.5 py-2 rounded-xl bg-amber-500 text-white font-bold text-xs">⚖️ Bảng phân bổ đều (${zeroCount} người 0 NV)</button>
@@ -651,53 +658,77 @@
               <option value="individual" ${S.filterTaskMode==="individual"?"selected":""}>👤 Làm việc cá nhân</option>
             </select>
             <div class="ml-auto flex flex-wrap gap-2 text-xs font-extrabold">
-              <span class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">🔴 Chưa nhận NV nào: ${zeroCount}/${S.members.length}</span>
-              <span class="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-800 border border-orange-200">🟠 Đang ôm ≥3 NV: ${busyCount}</span>
+              <span class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">🔴 Chưa nhận NV: ${zeroCount}/${S.members.length}</span>
+              <span class="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-800 border border-orange-200">🟠 Ôm ≥3 NV: ${busyCount}</span>
             </div>
           </div>
         </div>
 
-        ${tasks.length ? `<div class="space-y-4">${tasks.map(t => renderSingleTaskCard(t, wMap)).join("")}</div>`
-          : `<div class="card p-10 text-center text-slate-400 font-bold text-sm">Chưa có nhiệm vụ nào. Bấm <b>+ Tạo Nhiệm vụ</b> để chọn chế độ Làm việc nhóm hoặc Cá nhân.</div>`}
+        <!-- 2 Ô: ĐANG THỰC HIỆN & ĐÃ HOÀN THÀNH -->
+        <div class="grid lg:grid-cols-2 gap-4 items-start">
+          <!-- Ô 1: Đang thực hiện -->
+          <section class="rounded-2xl bg-blue-50/70 border-2 border-blue-200 overflow-hidden shadow-sm">
+            <div class="px-4 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex items-center justify-between">
+              <div class="font-extrabold text-sm sm:text-base flex items-center gap-2">⚙️ Đang thực hiện</div>
+              <span class="px-2.5 py-0.5 rounded-full bg-white/20 font-extrabold text-xs">${activeTasks.length} nhiệm vụ</span>
+            </div>
+            <div class="p-3 sm:p-3.5 space-y-3.5">
+              ${activeTasks.length ? activeTasks.map(t => renderSingleTaskCard(t, false)).join("")
+                : `<div class="p-8 text-center rounded-xl bg-white/80 border border-dashed border-blue-200 text-slate-400 font-bold text-xs sm:text-sm">Không có nhiệm vụ nào đang thực hiện.</div>`}
+            </div>
+          </section>
+
+          <!-- Ô 2: Đã hoàn thành -->
+          <section class="rounded-2xl bg-emerald-50/70 border-2 border-emerald-200 overflow-hidden shadow-sm">
+            <div class="px-4 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-center justify-between">
+              <div class="font-extrabold text-sm sm:text-base flex items-center gap-2">✅ Đã hoàn thành</div>
+              <span class="px-2.5 py-0.5 rounded-full bg-white/20 font-extrabold text-xs">${doneTasks.length} nhiệm vụ</span>
+            </div>
+            <div class="p-3 sm:p-3.5 space-y-3.5">
+              ${doneTasks.length ? doneTasks.map(t => renderSingleTaskCard(t, true)).join("")
+                : `<div class="p-8 text-center rounded-xl bg-white/80 border border-dashed border-emerald-200 text-slate-400 font-bold text-xs sm:text-sm">Chưa có nhiệm vụ nào hoàn thành.</div>`}
+            </div>
+          </section>
+        </div>
       </div>`;
     }
 
-    function renderSingleTaskCard(t, wMap) {
+    function renderSingleTaskCard(t, doneFlag) {
       const act = S.activities.find(a => a.id === t.activityId);
       const partIds = getTaskParticipantIds(t);
       const joinedCnt = partIds.size;
       const unjoinedCnt = S.members.filter(m => !partIds.has(m.id)).length;
       const target = Number(t.targetCount) || 0;
       const units = t.mode === "group" ? (t.groups || []) : (t.assignees || []);
-      const avgPct = units.length ? Math.round(units.reduce((s, u) => s + (Number(u.progress) || (u.status==="approved"?100:0)), 0) / units.length) : 0;
+      const avgPct = units.length
+        ? Math.round(units.reduce((s, u) => s + (Number(u.progress) || (u.status==="approved"?100:0)), 0) / units.length)
+        : (doneFlag ? 100 : 0);
 
       const renderEntryBox = (u, entryId, titleHTML, subHTML) => {
         const [stL, stC] = ST_META[u.status] || ST_META.todo;
         const pct = Math.min(100, Math.max(0, Number(u.progress ?? (u.status==="approved"?100:0))));
         const barC = pct>=100 ? "bg-emerald-500" : pct>=50 ? "bg-blue-600" : pct>0 ? "bg-amber-500" : "bg-slate-300";
-        return `<div class="p-3.5 rounded-xl bg-slate-50/90 border border-blue-100 flex flex-col justify-between gap-2.5">
-          <div class="space-y-2">
-            <div class="flex justify-between items-start gap-2">
-              <div>${titleHTML}${subHTML}</div>
-              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${stC}">${stL}</span>
-            </div>
-            <div>
-              <div class="flex justify-between text-[11px] font-extrabold mb-0.5"><span class="text-slate-500">Tiến độ</span><span class="${pct>=100?"text-emerald-700":"text-blue-700"}">${pct}%</span></div>
-              <div class="w-full h-2 rounded-full bg-white border overflow-hidden"><div class="h-full rounded-full ${barC}" style="width:${pct}%"></div></div>
-            </div>
-            <div class="text-xs space-y-1 bg-white p-2.5 rounded-lg border">
-              ${u.canvaUrl?`<div>🎨 <a href="${esc(u.canvaUrl)}" target="_blank" class="text-blue-600 underline font-bold">Mở Link Canva ↗</a></div>`:""}
-              ${u.driveUrl?`<div>☁️ <a href="${esc(u.driveUrl)}" target="_blank" class="text-emerald-700 underline font-bold">Mở Link Drive / File ↗</a></div>`:""}
-              ${u.fileData?`<div>📎 <button onclick="dlTaskFile('${t.id}','${entryId}')" class="text-indigo-700 underline font-bold">⬇️ ${esc(u.fileName||"Tải file")}</button></div>`:""}
-              ${u.note?`<div class="text-slate-700 whitespace-pre-wrap">💬 ${esc(u.note)}</div>`:""}
-              ${(!u.canvaUrl&&!u.driveUrl&&!u.fileData&&!u.note)?`<div class="italic text-slate-400">Chưa có cập nhật tiến độ hoặc link Canva/file.</div>`:""}
-              ${u.updatedBy?`<div class="text-[10px] text-slate-400">Cập nhật bởi ${esc(u.updatedBy)} • ${fmtT(u.updatedAt)}</div>`:""}
-              ${(u.updates||[]).length>1?`<details class="pt-0.5"><summary class="cursor-pointer text-[11px] font-bold text-blue-700">🕒 Lịch sử (${u.updates.length})</summary><div class="mt-1 pl-2 border-l-2 border-blue-200 space-y-0.5">${u.updates.slice(0,5).map(l=>`<div class="text-[10px] text-slate-600"><b>${l.progress}%</b> • ${esc(l.by)} (${fmtT(l.at)}): ${esc(l.note||"Cập nhật")}</div>`).join("")}</div></details>`:""}
-            </div>
-            ${u.adminFeedback?`<div class="p-2 rounded-lg bg-amber-50 border border-amber-200 text-xs"><b>👨‍💼 BCN góp ý:</b> ${esc(u.adminFeedback)}</div>`:""}
+        return `<div class="p-3 rounded-xl bg-slate-50/90 border border-blue-100 space-y-2">
+          <div class="flex justify-between items-start gap-2">
+            <div>${titleHTML}${subHTML}</div>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${stC}">${stL}</span>
           </div>
-          <div class="flex flex-wrap gap-1.5 pt-2 border-t">
-            <button onclick="openProgressModal('${t.id}','${entryId}')" class="btn flex-1 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-xs">📈 Cập nhật tiến độ & Canva/File</button>
+          <div>
+            <div class="flex justify-between text-[11px] font-extrabold mb-0.5"><span class="text-slate-500">Tiến độ</span><span class="${pct>=100?"text-emerald-700":"text-blue-700"}">${pct}%</span></div>
+            <div class="w-full h-2 rounded-full bg-white border overflow-hidden"><div class="h-full rounded-full ${barC}" style="width:${pct}%"></div></div>
+          </div>
+          <div class="text-xs space-y-1 bg-white p-2 rounded-lg border">
+            ${u.canvaUrl?`<div>🎨 <a href="${esc(u.canvaUrl)}" target="_blank" class="text-blue-600 underline font-bold">Mở Link Canva ↗</a></div>`:""}
+            ${u.driveUrl?`<div>☁️ <a href="${esc(u.driveUrl)}" target="_blank" class="text-emerald-700 underline font-bold">Mở Link Drive / File ↗</a></div>`:""}
+            ${u.fileData?`<div>📎 <button onclick="dlTaskFile('${t.id}','${entryId}')" class="text-indigo-700 underline font-bold">⬇️ ${esc(u.fileName||"Tải file")}</button></div>`:""}
+            ${u.note?`<div class="text-slate-700 whitespace-pre-wrap">💬 ${esc(u.note)}</div>`:""}
+            ${(!u.canvaUrl&&!u.driveUrl&&!u.fileData&&!u.note)?`<div class="italic text-slate-400">Chưa có cập nhật tiến độ hoặc link Canva/file.</div>`:""}
+            ${u.updatedBy?`<div class="text-[10px] text-slate-400">Cập nhật bởi ${esc(u.updatedBy)} • ${fmtT(u.updatedAt)}</div>`:""}
+            ${(u.updates||[]).length>1?`<details class="pt-0.5"><summary class="cursor-pointer text-[11px] font-bold text-blue-700">🕒 Lịch sử (${u.updates.length})</summary><div class="mt-1 pl-2 border-l-2 border-blue-200 space-y-0.5">${u.updates.slice(0,5).map(l=>`<div class="text-[10px] text-slate-600"><b>${l.progress}%</b> • ${esc(l.by)} (${fmtT(l.at)}): ${esc(l.note||"Cập nhật")}</div>`).join("")}</div></details>`:""}
+          </div>
+          ${u.adminFeedback?`<div class="p-2 rounded-lg bg-amber-50 border border-amber-200 text-xs"><b>👨‍💼 BCN góp ý:</b> ${esc(u.adminFeedback)}</div>`:""}
+          <div class="flex flex-wrap gap-1.5 pt-1.5 border-t">
+            <button onclick="openProgressModal('${t.id}','${entryId}')" class="btn flex-1 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-xs">📈 Cập nhật & Canva/File</button>
             ${S.isAdmin ? `<button onclick="openReviewModal('${t.id}','${entryId}')" class="btn px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs">✅ Duyệt</button>` : ""}
             ${S.isAdmin && t.mode==="group" ? `<button onclick="openGroupModal('${t.id}','${entryId}')" class="px-2 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 font-bold text-xs" title="Sửa nhóm">👥</button><button onclick="delGroup('${t.id}','${entryId}')" class="px-2 py-1.5 rounded-lg bg-rose-50 text-rose-700 font-bold text-xs">🗑️</button>` : ""}
           </div>
@@ -705,49 +736,65 @@
       };
 
       const innerHTML = t.mode === "group"
-        ? (units.length ? `<div class="grid md:grid-cols-2 gap-3">${units.map(g => {
+        ? (units.length ? `<div class="space-y-2.5">${units.map(g => {
             const memChips = (g.memberIds||[]).map(mid => {
               const m = S.members.find(x=>x.id===mid);
-              return `<span class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-900 border border-blue-100 text-[11px] font-bold">${esc(m?.name || mid)}</span>`;
+              return `<span class="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-900 border border-blue-100 text-[11px] font-bold">${esc(m?.name || mid)}</span>`;
             }).join("");
             return renderEntryBox(g, g.id, `<div class="font-extrabold text-sm text-blue-950">👥 ${esc(g.name)} (${(g.memberIds||[]).length} TV)</div>`, `<div class="flex flex-wrap gap-1 mt-1">${memChips || '<span class="text-[11px] italic text-slate-400">Chưa chọn thành viên</span>'}</div>`);
-          }).join("")}</div>` : `<div class="p-5 text-center rounded-xl bg-slate-50 border border-dashed text-xs font-bold text-slate-400">Chưa lập nhóm nào. Bấm <b>+ Lập nhóm</b> ở góc trên để phân nhóm.</div>`)
-        : (units.length ? `<div class="grid md:grid-cols-2 gap-3">${units.map(a => {
+          }).join("")}</div>` : `<div class="p-4 text-center rounded-xl bg-slate-50 border border-dashed text-xs font-bold text-slate-400">Chưa lập nhóm nào. Bấm <b>+ Lập nhóm</b> ở trên.</div>`)
+        : (units.length ? `<div class="space-y-2.5">${units.map(a => {
             const m = S.members.find(x=>x.id===a.memberId);
             return renderEntryBox(a, a.memberId, `<div class="font-extrabold text-sm text-slate-900">👤 ${esc(m?.name || a.memberName || a.memberId)}</div>`, `<div class="text-[11px] font-semibold text-slate-500">${esc(m?.dept || "")} ${m?.className ? `• ${esc(m.className)}` : ""}</div>`);
-          }).join("")}</div>` : `<div class="p-5 text-center rounded-xl bg-slate-50 border border-dashed text-xs font-bold text-slate-400">Chưa chọn thành viên thực hiện. Bấm <b>👤 Chọn thành viên</b> ở góc trên.</div>`);
+          }).join("")}</div>` : `<div class="p-4 text-center rounded-xl bg-slate-50 border border-dashed text-xs font-bold text-slate-400">Chưa chọn thành viên thực hiện. Bấm <b>👤 Chọn TV</b> ở trên.</div>`);
 
       const targetBadge = target
-        ? `<span class="px-2.5 py-1 rounded-lg font-extrabold text-xs ${joinedCnt>=target?"bg-emerald-100 text-emerald-800":"bg-sky-100 text-sky-800"}">🎯 Chỉ tiêu: ${joinedCnt}/${target} người</span>`
-        : `<span class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 font-extrabold text-xs">👥 Đã tham gia: ${joinedCnt}/${S.members.length}</span>`;
+        ? `<span class="px-2 py-0.5 rounded-lg font-extrabold text-[11px] ${joinedCnt>=target?"bg-emerald-100 text-emerald-800":"bg-sky-100 text-sky-800"}">🎯 ${joinedCnt}/${target} người</span>`
+        : `<span class="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-800 font-extrabold text-[11px]">👥 ${joinedCnt}/${S.members.length} TV</span>`;
 
-      return `<div class="card p-4 sm:p-5 space-y-3.5">
-        <div class="flex flex-wrap justify-between items-start gap-2 border-b pb-3">
-          <div class="space-y-1">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="px-2 py-0.5 rounded-lg text-[11px] font-extrabold ${t.mode==="group"?"bg-indigo-100 text-indigo-800":"bg-teal-100 text-teal-800"}">${t.mode==="group"?"👥 LÀM VIỆC NHÓM":"👤 CÁ NHÂN"}</span>
-              ${act?`<span class="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-bold">🎯 ${esc(act.title)}</span>`:""}
-              ${t.deadline?`<span class="px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 text-[11px] font-bold">⏰ Hạn: ${esc(t.deadline)}</span>`:""}
-              <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-extrabold">📊 TB: ${avgPct}%</span>
+      return `<div class="bg-white rounded-2xl p-3.5 sm:p-4 border ${doneFlag?"border-emerald-200":"border-blue-200"} shadow-sm space-y-3">
+        <div class="space-y-2 border-b pb-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <div class="flex flex-wrap items-center gap-1">
+              <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${t.mode==="group"?"bg-indigo-100 text-indigo-800":"bg-teal-100 text-teal-800"}">${t.mode==="group"?"👥 NHÓM":"👤 CÁ NHÂN"}</span>
+              ${act?`<span class="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-bold">🎯 ${esc(act.title)}</span>`:""}
+              ${t.deadline?`<span class="px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 text-[10px] font-bold">⏰ ${esc(t.deadline)}</span>`:""}
+              <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[10px] font-extrabold">📊 ${avgPct}%</span>
             </div>
-            <h3 class="text-base sm:text-lg font-extrabold text-slate-900">${esc(t.title)}</h3>
-            ${t.desc?`<p class="text-xs text-slate-600 whitespace-pre-wrap">${esc(t.desc)}</p>`:""}
+            ${S.isAdmin ? `<div class="flex items-center gap-1">
+              <button onclick="toggleTaskDone('${t.id}')" class="btn px-2 py-0.5 rounded-lg font-bold text-[11px] ${doneFlag?"bg-amber-100 text-amber-900":"bg-emerald-100 text-emerald-800"}" title="${doneFlag?"Chuyển lại ô Đang thực hiện":"Chuyển sang ô Đã hoàn thành"}">${doneFlag?"↩️ Mở lại":"✅ Xong"}</button>
+              <button onclick="openTaskModal('${t.id}')" class="px-1.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">✏️</button>
+              <button onclick="delTask('${t.id}')" class="px-1.5 py-0.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold">🗑️</button>
+            </div>` : ""}
+          </div>
+
+          <div>
+            <h3 class="text-sm sm:text-base font-extrabold text-slate-900">${esc(t.title)}</h3>
+            ${t.desc?`<p class="text-xs text-slate-600 whitespace-pre-wrap mt-0.5">${esc(t.desc)}</p>`:""}
           </div>
 
           <div class="flex flex-wrap items-center gap-1.5">
             ${targetBadge}
-            <button onclick="openUnassignedModal('${t.id}')" class="btn px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-extrabold text-xs">🔍 Chưa tham gia (${unjoinedCnt})</button>
+            <button onclick="openUnassignedModal('${t.id}')" class="btn px-2 py-0.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-extrabold text-[11px]">🔍 Chưa TG (${unjoinedCnt})</button>
             ${S.isAdmin ? (t.mode==="group"
-              ? `<button onclick="openGroupModal('${t.id}')" class="btn px-3 py-1 rounded-lg bg-blue-600 text-white font-bold text-xs">+ Lập nhóm</button>`
-              : `<button onclick="openIndAssignModal('${t.id}')" class="btn px-3 py-1 rounded-lg bg-blue-600 text-white font-bold text-xs">👤 Chọn thành viên</button>`) : ""}
-            ${S.isAdmin ? `<button onclick="openTaskModal('${t.id}')" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">✏️</button><button onclick="delTask('${t.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold">🗑️</button>` : ""}
+              ? `<button onclick="openGroupModal('${t.id}')" class="btn ml-auto px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold text-[11px]">+ Lập nhóm</button>`
+              : `<button onclick="openIndAssignModal('${t.id}')" class="btn ml-auto px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold text-[11px]">👤 Chọn TV</button>`) : ""}
           </div>
         </div>
         ${innerHTML}
       </div>`;
     }
 
-    // --- TẠO / SỬA NHIỆM VỤ (CHỌN NHÓM HAY CÁ NHÂN + CHỈ TIÊU SỐ NGƯỜI) ---
+    window.toggleTaskDone = async tid => {
+      if (!S.isAdmin) return;
+      const t = normTask(S.tasks.find(x => x.id === tid)); if (!t) return;
+      const currentlyDone = isTaskDone(t);
+      const nextManual = currentlyDone ? "active" : "completed";
+      await dbSave("tasks", tid, { ...t, manualStatus: nextManual, updatedAt: Date.now() });
+      toast(nextManual === "completed" ? "Đã chuyển nhiệm vụ sang ô Đã hoàn thành!" : "Đã chuyển lại sang ô Đang thực hiện!", "success");
+    };
+
+    // --- TẠO / SỬA NHIỆM VỤ ---
     window.openTaskModal = (tid = null) => {
       const t = tid ? normTask(S.tasks.find(x=>x.id===tid)) : null;
       openModal(t ? "✏️ Sửa Nhiệm vụ" : "📋 Tạo Nhiệm vụ mới", `<form onsubmit="saveTaskMeta(event,'${tid||""}')" class="space-y-3">
@@ -786,7 +833,7 @@
     };
     window.delTask = async id => { if(await confirmBox("Xóa nhiệm vụ?","Xóa toàn bộ nhóm, tiến độ và file đã nộp của nhiệm vụ này?")) await dbDel("tasks",id); };
 
-    // --- BỘ CHỌN THÀNH VIÊN CÓ TÌM KIẾM NHANH + GỢI Ý NGƯỜI ÍT THAM GIA NHẤT ---
+    // --- BỘ CHỌN THÀNH VIÊN CÓ TÌM KIẾM NHANH + ƯU TIÊN PHÂN BỔ ĐỀU ---
     function buildMemberPickerUI(showFreeToggle = false) {
       const depts = ["ALL", ...new Set(S.members.map(m => m.dept || "Chưa phân ban"))];
       return `<div class="p-3 rounded-xl bg-slate-50 border border-blue-200 space-y-2.5">
@@ -845,7 +892,7 @@
     };
     window.togPick = (id, on) => { if(on) S.pk.selected.add(id); else S.pk.selected.delete(id); renPickerList(); };
 
-    // --- LẬP / SỬA NHÓM TRONG NHIỆM VỤ NHÓM ---
+    // --- LẬP / SỬA NHÓM & CHỌN CÁ NHÂN ---
     window.openGroupModal = (tid, gid = null, preAddMemberId = null) => {
       const t = normTask(S.tasks.find(x=>x.id===tid)); if (!t) return;
       const g = gid ? t.groups.find(x=>x.id===gid) : null;
@@ -873,7 +920,7 @@
       } else {
         groups.push({ id: uid("g"), name, memberIds, progress: 0, status: "todo", canvaUrl: "", driveUrl: "", fileData: "", fileName: "", note: "", updatedBy: "", updatedAt: Date.now(), updates: [], adminFeedback: "" });
       }
-      await dbSave("tasks", tid, { ...t, groups, updatedAt: Date.now() });
+      await dbSave("tasks", tid, { ...t, groups, manualStatus: gid ? (t.manualStatus || null) : null, updatedAt: Date.now() });
       closeModal(); toast("Đã lưu nhóm thành công!", "success");
     };
     window.delGroup = async (tid, gid) => {
@@ -882,7 +929,6 @@
       await dbSave("tasks", tid, { ...t, groups: t.groups.filter(g=>g.id!==gid), updatedAt: Date.now() });
     };
 
-    // --- CHỌN THÀNH VIÊN CHO NHIỆM VỤ CÁ NHÂN ---
     window.openIndAssignModal = (tid, preAddMemberId = null) => {
       const t = normTask(S.tasks.find(x=>x.id===tid)); if (!t) return;
       const initSet = new Set((t.assignees||[]).map(a=>a.memberId));
@@ -903,11 +949,11 @@
         const m = S.members.find(x=>x.id===mid);
         return { memberId: mid, memberName: m?.name || mid, progress: 0, status: "todo", canvaUrl: "", driveUrl: "", fileData: "", fileName: "", note: "", updatedBy: "", updatedAt: Date.now(), updates: [], adminFeedback: "" };
       });
-      await dbSave("tasks", tid, { ...t, assignees, updatedAt: Date.now() });
+      await dbSave("tasks", tid, { ...t, assignees, manualStatus: null, updatedAt: Date.now() });
       closeModal(); toast(`Đã phân công ${assignees.length} thành viên!`, "success");
     };
 
-    // --- CẬP NHẬT TIẾN ĐỘ + UP CANVA / DRIVE / FILE (DÙNG CHUNG CHO NHÓM & CÁ NHÂN) ---
+    // --- CẬP NHẬT TIẾN ĐỘ + UP CANVA / FILE + DUYỆT ---
     function findEntry(t, entryId) {
       return t.mode === "group" ? t.groups.find(g=>g.id===entryId) : t.assignees.find(a=>a.memberId===entryId);
     }
@@ -989,11 +1035,14 @@
       const t = normTask(S.tasks.find(x=>x.id===tid)), u = t ? findEntry(t, entryId) : null; if (!u) return;
       const st = $("rv-st").value;
       u.status = st; if (st === "approved") u.progress = 100; u.adminFeedback = $("rv-fb").value.trim();
-      await dbSave("tasks", tid, { ...t, updatedAt: Date.now() });
-      closeModal(); toast("Đã lưu đánh giá!", "success");
+      // Khi BCN duyệt lại từng nhóm/cá nhân, mở khóa tự động phân loại 2 ô
+      await dbSave("tasks", tid, { ...t, manualStatus: null, updatedAt: Date.now() });
+      closeModal();
+      const movedDone = isTaskDone({ ...t, manualStatus: null });
+      toast(movedDone ? "Tất cả đã hoàn thành — nhiệm vụ tự chuyển sang ô Đã hoàn thành!" : "Đã lưu đánh giá!", "success");
     };
 
-    // --- XEM CHI TIẾT THÀNH VIÊN CHƯA THAM GIA TRONG 1 NHIỆM VỤ (XẾP ƯU TIÊN NGƯỜI ÍT VIỆC NHẤT) ---
+    // --- XEM CHI TIẾT THÀNH VIÊN CHƯA THAM GIA & BẢNG PHÂN BỔ ĐỀU ---
     window.openUnassignedModal = tid => {
       const t = normTask(S.tasks.find(x=>x.id===tid)); if (!t) return;
       const partIds = getTaskParticipantIds(t), wMap = buildMemberWorkloadMap();
@@ -1007,7 +1056,7 @@
         <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 flex flex-wrap justify-between items-center gap-2 text-xs">
           <div>
             <b>Đã tham gia:</b> ${partIds.size} người ${t.targetCount?`/ chỉ tiêu ${t.targetCount} người`:""} • <b>Chưa tham gia:</b> ${missing.length}/${S.members.length} thành viên
-            <div class="text-slate-600 mt-0.5">Danh sách bên dưới tự động xếp <b>người ít tham gia toàn CLB nhất lên đầu</b> để bạn ưu tiên phân bổ cho đều.</div>
+            <div class="text-slate-600 mt-0.5">Tự động xếp <b>người ít tham gia toàn CLB nhất lên đầu</b> để ưu tiên phân bổ cho đều.</div>
           </div>
           <button onclick="copyText(${JSON.stringify(copyList).replace(/"/g,'&quot;')})" class="btn px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold">📋 Copy danh sách</button>
         </div>
@@ -1020,7 +1069,7 @@
               ? (t.groups.length ? `<select onchange="if(this.value) quickAddToGroup('${t.id}',this.value,'${m.id}')" class="px-2 py-1 rounded-lg border bg-white text-xs font-bold"><option value="">+ Vào nhóm...</option>${t.groups.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join("")}</select>` : `<button onclick="openGroupModal('${t.id}',null,'${m.id}')" class="px-2 py-1 rounded-lg bg-blue-600 text-white font-bold text-xs">+ Lập nhóm</button>`)
               : `<button onclick="quickAddInd('${t.id}','${m.id}')" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold text-xs">+ Giao việc</button>`}</td>`:""}
           </tr>`;
-        }).join("")}</tbody></table></div>` : `<div class="p-6 text-center font-bold text-emerald-700">🎉 100% thành viên CLB đều đã tham gia nhiệm vụ này!</div>`}
+        }).join("")}</tbody></table></div>` : `<div class="p-6 text-center font-bold text-emerald-700">🎉 Tất cả thành viên CLB đều đã tham gia nhiệm vụ này!</div>`}
       </div>`, "max-w-3xl");
     };
     window.copyText = txt => navigator.clipboard?.writeText(txt).then(() => toast("Đã copy danh sách!", "success"));
@@ -1037,7 +1086,6 @@
       toast(`Đã giao việc cho ${m.name}!`, "success"); openUnassignedModal(tid);
     };
 
-    // --- BẢNG PHÂN BỔ ĐỀU TOÀN CLB (AI CHƯA LÀM GÌ / AI ĐANG GÁNH NHIỀU) ---
     window.openFairnessDashboard = () => {
       const wMap = buildMemberWorkloadMap();
       const ranked = sortMembers(S.members).map(m => ({ ...m, st: wMap[m.id] || { taskCount:0, actCount:0, meetCount:0, total:0, taskTitles:[] } }))
