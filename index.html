@@ -10,6 +10,8 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
   <style>
     :root {
       --stem-a: #2563eb;
@@ -409,7 +411,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight leading-tight">CLB STEM <span class="hidden sm:inline font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-cyan-600">Command Center</span></h1>
-            <span class="hidden md:inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-900 text-cyan-300 font-mono-tech text-[10px] font-bold">v6.0</span>
+            <span class="hidden md:inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-900 text-cyan-300 font-mono-tech text-[10px] font-bold">v7.0</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold mt-0.5">
             <span id="cloud-st" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Đang kết nối...</span>
@@ -441,7 +443,9 @@
     const COLS = {
       members: "clb_members", meetings: "clb_meetings", activities: "clb_activities",
       proofs: "clb_proofs", tasks: "clb_tasks", events: "clb_events",
-      finance: "clb_finance", polls: "clb_polls", logs: "clb_logs", settings: "clb_settings"
+      finance: "clb_finance", polls: "clb_polls", logs: "clb_logs",
+      leaves: "clb_leaves", guests: "clb_guests", certs: "clb_certs", feedback: "clb_feedback",
+      settings: "clb_settings"
     };
     const LS_PFX = "clb_stem_v2_";
     const DEFAULT_DEPT_PINS = { "Ban Hậu cần": "1111", "Ban Truyền thông": "2222", "Ban Khoa học & STEM": "3333" };
@@ -478,12 +482,15 @@
         sheetUrl: "", lastSheetSync: null
       },
       members: [], meetings: [], activities: [], proofs: [], tasks: [], events: [], finance: [], polls: [], logs: [],
-      selMeetingId: null, selActivityId: null, selEventId: null, selPollId: null,
+      leaves: [], guests: [], certs: [], feedback: [],
+      selMeetingId: null, selActivityId: null, selEventId: null, selPollId: null, selCertId: null,
       filterDept: "ALL", searchMem: "", attFilterDept: "ALL", attSearch: "", filterProofAct: "ALL", filterProofDept: "ALL",
       filterTaskAct: "ALL", filterTaskMode: "ALL", filterTaskDept: "ALL", filterTaskEvent: "ALL",
       filterFinType: "ALL", filterFinStatus: "ALL", filterFinDept: "ALL", filterFinEvent: "ALL", searchFin: "",
-      proofImgBuf: "", entryFileBuf: null, evPosterBuf: "", finImgBuf: "", syncingSheet: false,
-      qrLive: null, pollQrId: null, checkin: null, voteView: null, profileMid: null, profileTab: "overview",
+      proofImgBuf: "", entryFileBuf: null, evPosterBuf: "", finImgBuf: "", leaveImgBuf: "", syncingSheet: false,
+      qrLive: null, pollQrId: null, checkin: null, voteView: null, guestReg: null, certLookup: null, profileMid: null, profileTab: "overview",
+      certScope: "guest", certPreviewIdx: 0, certActiveField: "name", guestSearch: "", guestFilterStatus: "ALL",
+      fbFilterStatus: "ALL", fbFilterCat: "ALL", fbSearch: "",
       theme: localStorage.getItem("clb_stem_theme") || "cyber",
       heroFold: localStorage.getItem("clb_stem_hero_fold") === "1",
       layoutMode: localStorage.getItem("clb_stem_layout") || "sidebar",
@@ -665,7 +672,7 @@
         try {
           S.db = getFirestore(initializeApp(FIREBASE_CONFIG));
           S.cloud = true; setCloudUI(true);
-          ["members","meetings","activities","proofs","tasks","events","finance","polls","logs"].forEach(k => {
+          ["members","meetings","activities","proofs","tasks","events","finance","polls","logs","leaves","guests","certs","feedback"].forEach(k => {
             onSnapshot(collection(S.db, COLS[k]), snap => {
               S[k] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
               handleLiveModalSync(k);
@@ -690,7 +697,7 @@
         } catch (e) { console.warn(e); }
       }
       S.cloud = false; setCloudUI(false);
-      ["members","meetings","activities","proofs","tasks","events","finance","polls","logs"].forEach(k => S[k] = loadLS(COLS[k]));
+      ["members","meetings","activities","proofs","tasks","events","finance","polls","logs","leaves","guests","certs","feedback"].forEach(k => S[k] = loadLS(COLS[k]));
       try {
         const cfg = JSON.parse(localStorage.getItem(LS_PFX+COLS.settings)||"null");
         if (cfg) S.settings = { ...S.settings, ...cfg, deptPins: { ...DEFAULT_DEPT_PINS, ...(cfg.deptPins||{}) } };
@@ -1257,6 +1264,16 @@
         $("app-root").innerHTML = `<div class="tab-fade">${renderVoteView()}</div>`;
         return;
       }
+      if (S.view === "guest_reg") {
+        $("hdr-act").innerHTML = `<button onclick="exitGuestRegView()" class="btn px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs shadow-sm">← Về trang chính CLB</button>`;
+        $("app-root").innerHTML = `<div class="tab-fade">${renderGuestRegView()}</div>`;
+        return;
+      }
+      if (S.view === "cert_lookup") {
+        $("hdr-act").innerHTML = `<button onclick="exitCertLookupView()" class="btn px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs shadow-sm">← Về trang chính CLB</button>`;
+        $("app-root").innerHTML = `<div class="tab-fade">${renderCertLookupView()}</div>`;
+        return;
+      }
       $("hdr-act").innerHTML = isAnyMgr()
         ? `<button onclick="openManualCheckinModal()" class="btn px-2.5 py-1.5 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 font-bold text-xs">📱 Mã ĐD</button>
            <button onclick="openAuditLogModal()" class="btn px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 font-bold text-xs">📜 Nhật ký <span class="font-mono-tech">(${S.logs.length})</span></button>
@@ -1270,16 +1287,20 @@
 
       const pendP = S.proofs.filter(p => p.status === "pending").length;
       const pendF = S.finance.filter(f => f.status === "pending").length;
+      const pendL = S.leaves.filter(l => l.status === "pending").length;
+      const newFb = S.feedback.filter(f => f.status === "new").length;
       const openPolls = S.polls.filter(p => p.active).length;
       const tabs = [
         ["members", "👥", "Thành viên", S.members.length, ""],
-        ["meetings", "🤝", "Họp", S.meetings.length, S.meetings.some(isQrOpen) ? "live" : ""],
+        ["meetings", "🤝", "Họp & Xin phép", pendL ? `${pendL} phép` : S.meetings.length, S.meetings.some(isQrOpen) ? "live" : (pendL ? "warn" : "")],
         ["activities", "🎯", "Hoạt động", S.activities.length, S.activities.some(isQrOpen) ? "live" : ""],
         ["proofs", "📸", "Minh chứng", pendP || S.proofs.length, pendP ? "warn" : ""],
         ["tasks", "📋", "Nhiệm vụ", S.tasks.length, ""],
-        ["events", "🎪", "Sự kiện", S.events.length, ""],
+        ["events", "🎪", "Sự kiện & Khách", S.events.length, S.events.some(e => e.regOpen) ? "live" : ""],
+        ["certs", "🏅", "Chứng nhận", S.certs.length, ""],
         ["polls", "🗳️", "Bình chọn QR", openPolls ? `${openPolls} mở` : S.polls.length, openPolls ? "live" : ""],
-        ["finance", "💰", "Sổ quỹ", pendF ? `${pendF} chờ` : S.finance.length, pendF ? "warn" : ""]
+        ["finance", "💰", "Sổ quỹ", pendF ? `${pendF} chờ` : S.finance.length, pendF ? "warn" : ""],
+        ["feedback", "📮", "Góp ý ẩn danh", isBCN() && newFb ? `${newFb} mới` : (isBCN() ? S.feedback.length : "Ẩn danh"), isBCN() && newFb ? "warn" : ""]
       ];
       const body = S.tab==="members" ? renderMembersTab()
         : S.tab==="meetings" ? renderAttTab("meetings")
@@ -1287,7 +1308,9 @@
         : S.tab==="proofs" ? renderProofsTab()
         : S.tab==="tasks" ? renderTasksTab()
         : S.tab==="events" ? renderEventsTab()
+        : S.tab==="certs" ? renderCertsTab()
         : S.tab==="polls" ? renderPollsTab()
+        : S.tab==="feedback" ? renderFeedbackTab()
         : renderFinanceTab();
 
       const buildNavBtns = vertical => tabs.map(([id, ic, label, badge, tone]) => {
@@ -1317,9 +1340,13 @@
               <span>⚡ Truy cập nhanh</span>
               ${liveQrCnt ? `<span class="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-mono-tech text-[10px]">${liveQrCnt} LIVE</span>` : ""}
             </div>
-            <button onclick="openFairnessDashboard()" class="btn w-full py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold text-left flex items-center justify-between"><span>⚖️ Phân bổ đều</span><span>→</span></button>
+            <button onclick="openLeavePortalModal()" class="btn w-full py-2 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 font-bold text-left flex items-center justify-between"><span>📝 Xin phép vắng họp</span><span>→</span></button>
             <button onclick="openManualCheckinModal()" class="btn w-full py-2 px-3 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 font-bold text-left flex items-center justify-between"><span>📱 Quét/Nhập mã ĐD</span><span>→</span></button>
+            <button onclick="openManualGuestRegModal()" class="btn w-full py-2 px-3 rounded-xl bg-fuchsia-50 hover:bg-fuchsia-100 text-fuchsia-900 border border-fuchsia-200 font-bold text-left flex items-center justify-between"><span>🎫 Đăng ký / Vé SK</span><span>→</span></button>
+            <button onclick="openManualCertLookupModal()" class="btn w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold text-left flex items-center justify-between"><span>🏅 Tra cứu Chứng nhận</span><span>→</span></button>
             <button onclick="openManualVoteModal()" class="btn w-full py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 font-bold text-left flex items-center justify-between"><span>🗳️ Nhập mã Bình chọn</span><span>→</span></button>
+            <button onclick="setTab('feedback')" class="btn w-full py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200 font-bold text-left flex items-center justify-between"><span>📮 Hòm góp ý ẩn danh</span><span>→</span></button>
+            <button onclick="openFairnessDashboard()" class="btn w-full py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold text-left flex items-center justify-between"><span>⚖️ Phân bổ đều</span><span>→</span></button>
             ${isAnyMgr()?`<button onclick="openAuditLogModal()" class="btn w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-left flex items-center justify-between"><span>📜 Nhật ký (${S.logs.length})</span><span>→</span></button>`:""}
           </div>
         </aside>`;
@@ -1327,6 +1354,7 @@
       } else {
         $("app-root").innerHTML = `${renderHeroDashboard()}${navDock}<div class="tab-fade">${body}</div>`;
       }
+      if (S.tab === "certs") setTimeout(drawActiveCertCanvas, 40);
     }
 
     // --- TAB 1: THÀNH VIÊN ---
@@ -1431,8 +1459,36 @@
       if (act && tb) tb.innerHTML = buildAttRowsHTML(kind, act);
     };
 
+    function getSesStartTs(ses) {
+      if (!ses?.date || !ses?.startTime) return 0;
+      const ts = new Date(`${ses.date}T${ses.startTime}:00`).getTime();
+      return Number.isFinite(ts) ? ts : 0;
+    }
+    function fmtDurVN(ms) {
+      const m = Math.max(1, Math.floor(ms / 60000));
+      const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+      if (d > 0) return `${d} ngày ${h} giờ`;
+      if (h > 0) return `${h} giờ ${mm} phút`;
+      return `${mm} phút`;
+    }
+    function getMeetingLeaveState(ses) {
+      const startAt = getSesStartTs(ses);
+      const cutoffMin = Number(ses?.leaveCutoffMin) > 0 ? Number(ses.leaveCutoffMin) : 60;
+      if (!startAt) return { hasTime: false, open: false, cutoffMin, phase: "no_time", label: "Chưa đặt giờ bắt đầu — chưa bật cổng xin phép" };
+      const cutoffAt = startAt - cutoffMin * 60000;
+      const now = Date.now();
+      if (now < cutoffAt) {
+        return { hasTime: true, open: true, startAt, cutoffAt, cutoffMin, leftMs: cutoffAt - now, phase: "open", label: `🟢 Cổng xin phép ĐANG MỞ — đóng lúc ${fmtT(cutoffAt)} (còn ${fmtDurVN(cutoffAt - now)})` };
+      }
+      if (now < startAt) {
+        return { hasTime: true, open: false, startAt, cutoffAt, cutoffMin, phase: "locked_soon", label: `🔒 Đã đóng cổng xin phép lúc ${fmtHM(cutoffAt)} (khóa trước giờ họp ${cutoffMin} phút)` };
+      }
+      return { hasTime: true, open: false, startAt, cutoffAt, cutoffMin, phase: "past", label: `⏹️ Cuộc họp đã bắt đầu / kết thúc (${esc(ses.startTime)} • ${esc(ses.date)})` };
+    }
+
     function renderAttTab(kind) {
-      const isM = kind === "meetings", list = [...S[kind]].sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt||0)-(a.createdAt||0));
+      const isM = kind === "meetings";
+      const list = [...S[kind]].sort((a,b) => (b.date||"").localeCompare(a.date||"") || (b.startTime||"").localeCompare(a.startTime||"") || (b.createdAt||0)-(a.createdAt||0));
       const sk = isM ? "selMeetingId" : "selActivityId";
       if (!S[sk] || !list.some(x=>x.id===S[sk])) S[sk] = list[0]?.id || null;
       const act = list.find(x=>x.id===S[sk]), mems = sortMembers(S.members), cnt = { P:0, E:0, A:0, late:0 };
@@ -1445,58 +1501,144 @@
       const depts = ["ALL", ...getAllDepts()];
       const fullAtt = canFullAttend();
       const markScopeLabel = S.attFilterDept !== "ALL" ? S.attFilterDept : (fullAtt ? "tất cả" : curDept());
+      const lvSt = isM && act ? getMeetingLeaveState(act) : null;
+      const sesLeaves = isM && act ? S.leaves.filter(l => l.meetingId === act.id).sort((a,b) => (b.createdAt||0)-(a.createdAt||0)) : [];
+      const pendSesLeaves = sesLeaves.filter(l => l.status === "pending").length;
 
       return `<div class="grid lg:grid-cols-12 gap-4">
         <div class="lg:col-span-4 card p-4 space-y-3 h-fit">
-          <div class="flex justify-between items-center"><h2 class="font-extrabold text-blue-950">${isM?"🤝 Buổi Họp":"🎯 Hoạt động"}</h2>${isAnyMgr()?`<button onclick="openNewSes('${kind}')" class="btn px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold text-xs">+ Tạo mới</button>`:""}</div>
-          <div class="space-y-2 max-h-[60vh] overflow-y-auto c-scroll">${list.length ? list.map(s=>`<div onclick="selAttSes('${kind}','${s.id}')" class="p-3 rounded-xl border-2 cursor-pointer ${s.id===act?.id?"border-blue-600 bg-blue-50":"border-slate-100 bg-white"}">
-            <div class="flex justify-between gap-2"><span class="font-extrabold text-sm">${esc(s.title)} ${isQrOpen(s)?`<span class="ml-1 px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 text-[10px]">QR mở</span>`:""}</span>${canDelSes(s)?`<button onclick="event.stopPropagation();delSes('${kind}','${s.id}')" class="text-rose-500 text-xs">🗑️</button>`:""}</div>
-            <div class="text-xs text-slate-500">📅 ${esc(s.date||"—")} ${s.location?`• 📍 ${esc(s.location)}`:""} ${s.scopeDept?`• <span class="text-indigo-700 font-bold">🏷️ ${esc(s.scopeDept)}</span>`:""}</div>
-            <div class="text-xs font-bold text-emerald-700 mt-0.5">✅ Có mặt: ${mems.filter(m=>s.records?.[m.id]==="P").length}/${mems.length}</div></div>`).join("") : `<div class="text-xs text-slate-400 text-center py-6 font-bold">Chưa có mục nào.</div>`}</div>
-        </div>
-        <div class="lg:col-span-8 card p-4 space-y-3">${act ? `
-          <div class="flex flex-wrap justify-between items-start gap-2 border-b pb-3">
-            <div>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded text-xs font-bold ${isM?"bg-indigo-100 text-indigo-800":"bg-emerald-100 text-emerald-800"}">${isM?"ĐIỂM DANH HỌP":"ĐIỂM DANH HOẠT ĐỘNG"}</span>
-                ${act.scopeDept?`<span class="px-2 py-0.5 rounded text-xs font-bold ${deptCls(act.scopeDept)}">🏷️ Riêng ${esc(act.scopeDept)}</span>`:""}
-                ${qrOn?`<span class="px-2 py-0.5 rounded bg-teal-100 text-teal-800 text-xs font-extrabold animate-pulse">📱 Cổng QR đang mở (${esc(act.qrToken)})</span>`:""}
+          <div class="flex justify-between items-center gap-2">
+            <h2 class="font-extrabold text-blue-950">${isM?"🤝 Buổi Họp & Lịch trước":"🎯 Hoạt động"}</h2>
+            <div class="flex gap-1.5">
+              ${isM?`<button onclick="openLeavePortalModal()" class="btn px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 font-bold text-xs">📝 Xin phép</button>`:""}
+              ${isAnyMgr()?`<button onclick="openNewSes('${kind}')" class="btn px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold text-xs">+ Tạo ${isM?"lịch họp":"mới"}</button>`:""}
+            </div>
+          </div>
+          <div class="space-y-2 max-h-[64vh] overflow-y-auto c-scroll">${list.length ? list.map(s => {
+            const st = isM ? getMeetingLeaveState(s) : null;
+            const lvCnt = isM ? S.leaves.filter(l => l.meetingId === s.id && l.status === "pending").length : 0;
+            const phaseTag = isM && st?.hasTime
+              ? (st.open ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">🗓️ Sắp họp</span>`
+                : st.phase === "locked_soon" ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">🔒 Khóa phép</span>`
+                : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">Đã qua</span>`)
+              : "";
+            return `<div onclick="selAttSes('${kind}','${s.id}')" class="p-3 rounded-xl border-2 cursor-pointer ${s.id===act?.id?"border-blue-600 bg-blue-50":"border-slate-100 bg-white"}">
+              <div class="flex justify-between items-start gap-2">
+                <div class="font-extrabold text-sm leading-snug">${esc(s.title)} ${isQrOpen(s)?`<span class="ml-1 px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 text-[10px]">QR mở</span>`:""} ${phaseTag}</div>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${canDelSes(s)?`<button onclick="event.stopPropagation();openNewSes('${kind}','${s.id}')" class="text-blue-600 text-xs" title="Sửa lịch">✏️</button><button onclick="event.stopPropagation();delSes('${kind}','${s.id}')" class="text-rose-500 text-xs" title="Xóa">🗑️</button>`:""}
+                </div>
               </div>
-              <h3 class="text-lg font-extrabold mt-1">${esc(act.title)}</h3>
-              ${isHead()?`<div class="text-[11px] font-bold text-teal-700">🏷️ Quyền ${esc(curDept())}: ${fullAtt?"có thể tạo buổi, mở QR và tích điểm danh cho toàn CLB.":"chỉ tích điểm danh cho thành viên ban mình."}</div>`:""}
+              <div class="text-xs text-slate-500 mt-0.5">📅 ${esc(s.date||"—")}${s.startTime?` • 🕒 <b>${esc(s.startTime)}</b>`:""} ${s.location?`• 📍 ${esc(s.location)}`:""} ${s.scopeDept?`• <span class="text-indigo-700 font-bold">🏷️ ${esc(s.scopeDept)}</span>`:""}</div>
+              <div class="flex items-center justify-between text-xs font-bold mt-1">
+                <span class="text-emerald-700">✅ Có mặt: ${mems.filter(m=>s.records?.[m.id]==="P").length}/${mems.length}</span>
+                ${lvCnt?`<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold">📝 ${lvCnt} đơn phép chờ</span>`:""}
+              </div>
+            </div>`;
+          }).join("") : `<div class="text-xs text-slate-400 text-center py-6 font-bold">Chưa có mục nào.</div>`}</div>
+        </div>
+
+        <div class="lg:col-span-8 space-y-4">${act ? `
+          <div class="card p-4 space-y-3">
+            <div class="flex flex-wrap justify-between items-start gap-2 border-b pb-3">
+              <div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded text-xs font-bold ${isM?"bg-indigo-100 text-indigo-800":"bg-emerald-100 text-emerald-800"}">${isM?"ĐIỂM DANH HỌP":"ĐIỂM DANH HOẠT ĐỘNG"}</span>
+                  ${act.startTime?`<span class="px-2 py-0.5 rounded bg-blue-100 text-blue-900 text-xs font-extrabold">🕒 ${esc(act.startTime)} • 📅 ${esc(act.date||"")}</span>`:""}
+                  ${act.scopeDept?`<span class="px-2 py-0.5 rounded text-xs font-bold ${deptCls(act.scopeDept)}">🏷️ Riêng ${esc(act.scopeDept)}</span>`:""}
+                  ${qrOn?`<span class="px-2 py-0.5 rounded bg-teal-100 text-teal-800 text-xs font-extrabold animate-pulse">📱 Cổng QR đang mở (${esc(act.qrToken)})</span>`:""}
+                </div>
+                <h3 class="text-lg font-extrabold mt-1">${esc(act.title)}</h3>
+                ${act.location||act.note?`<div class="text-xs text-slate-500 font-semibold">${act.location?`📍 ${esc(act.location)}`:""}${act.location&&act.note?" • ":""}${act.note?esc(act.note):""}</div>`:""}
+                ${isHead()?`<div class="text-[11px] font-bold text-teal-700 mt-0.5">🏷️ Quyền ${esc(curDept())}: ${fullAtt?"có thể tạo lịch họp, mở QR, duyệt phép và tích điểm danh toàn CLB.":"chỉ tích điểm danh & duyệt phép cho thành viên ban mình."}</div>`:""}
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${canDelSes(act)?`<button onclick="openNewSes('${kind}','${act.id}')" class="btn px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 border font-bold text-xs">✏️ Sửa giờ</button>`:""}
+                ${isAnyMgr()?`<button onclick="openQrCheckinModal('${kind}','${act.id}')" class="btn px-3 py-1.5 rounded-xl ${qrOn?"bg-teal-600 text-white":"bg-teal-50 text-teal-800 border border-teal-200"} font-bold text-xs">📱 ${qrOn?"Xem QR đang mở":"QR Điểm danh"}</button>`:""}
+                ${isAnyMgr()?`<button onclick="markAll('${kind}','${act.id}','P')" class="btn px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs">✅ Tích ${esc(markScopeLabel)} Có mặt</button>`:""}
+                <button onclick="expAtt('${kind}','${act.id}')" class="btn px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 border font-bold text-xs">📊 Excel</button>
+              </div>
             </div>
-            <div class="flex flex-wrap gap-1.5">
-              ${isAnyMgr()?`<button onclick="openQrCheckinModal('${kind}','${act.id}')" class="btn px-3 py-1.5 rounded-xl ${qrOn?"bg-teal-600 text-white":"bg-teal-50 text-teal-800 border border-teal-200"} font-bold text-xs">📱 ${qrOn?"Xem QR đang mở":"QR Điểm danh"}</button>`:""}
-              ${isAnyMgr()?`<button onclick="markAll('${kind}','${act.id}','P')" class="btn px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs">✅ Tích ${esc(markScopeLabel)} Có mặt</button>`:""}
-              <button onclick="expAtt('${kind}','${act.id}')" class="btn px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 border font-bold text-xs">📊 Excel</button>
+
+            ${isM && lvSt ? `<div class="p-3 rounded-2xl border-2 ${lvSt.open?"bg-sky-50/80 border-sky-200":"bg-slate-50 border-slate-200"} flex flex-wrap items-center justify-between gap-2.5">
+              <div class="space-y-0.5">
+                <div class="text-xs font-extrabold ${lvSt.open?"text-sky-900":"text-slate-700"}">📝 Cổng tự xin phép vắng họp (đóng trước ${lvSt.cutoffMin} phút)</div>
+                <div class="text-[11px] font-bold ${lvSt.open?"text-emerald-700":"text-rose-600"}">${lvSt.label}</div>
+              </div>
+              ${lvSt.open
+                ? `<button onclick="openLeaveForm('${act.id}')" class="btn px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold text-xs shadow-sm">📝 Gửi đơn xin phép vắng</button>`
+                : `<button disabled class="px-3 py-2 rounded-xl bg-slate-200 text-slate-500 font-bold text-xs cursor-not-allowed">🔒 Cổng xin phép đã đóng</button>`}
+            </div>` : ""}
+
+            <div class="grid grid-cols-4 gap-2 text-center text-xs font-extrabold">
+              <div class="p-2 rounded-xl bg-emerald-50 text-emerald-800">✅ Có mặt: ${cnt.P}</div>
+              <div class="p-2 rounded-xl bg-orange-50 text-orange-800">⏰ Muộn: ${cnt.late}</div>
+              <div class="p-2 rounded-xl bg-amber-50 text-amber-800">📝 Phép: ${cnt.E}</div>
+              <div class="p-2 rounded-xl bg-rose-50 text-rose-800">❌ Vắng: ${cnt.A}</div>
             </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="att-q" value="${esc(S.attSearch||"")}" oninput="S.attSearch=this.value;renAttRows('${kind}','${act.id}')" placeholder="🔍 Tìm nhanh tên thành viên..." class="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl border border-blue-200 text-xs font-bold" />
+              <select onchange="S.attFilterDept=this.value;render()" class="px-2.5 py-1.5 rounded-xl border border-blue-200 text-xs font-bold bg-white">
+                ${depts.map(d=>`<option value="${esc(d)}" ${S.attFilterDept===d?"selected":""}>${d==="ALL"?"Tất cả các Ban":esc(d)}</option>`).join("")}
+              </select>
+              ${isHead()?`<button onclick="togAttMyDept()" class="btn px-2.5 py-1.5 rounded-xl text-xs font-bold border ${sameDept(S.attFilterDept,curDept())?"bg-teal-600 text-white border-teal-600":"bg-teal-50 text-teal-800 border-teal-200"}">🏷️ ${sameDept(S.attFilterDept,curDept())?"Đang lọc Ban mình":"Chỉ Ban mình"}</button>`:""}
+            </div>
+
+            <div class="overflow-x-auto max-h-[50vh] overflow-y-auto c-scroll"><table class="w-full text-sm text-left"><thead class="text-xs text-slate-500 bg-slate-50 sticky top-0"><tr><th class="py-2 px-2">Họ tên</th><th class="px-2">Ban</th><th class="px-2">Ghi nhận</th><th class="px-2 text-right">Trạng thái</th></tr></thead><tbody id="att-tbody" class="divide-y">
+              ${buildAttRowsHTML(kind, act)}</tbody></table></div>
           </div>
-          <div class="grid grid-cols-4 gap-2 text-center text-xs font-extrabold">
-            <div class="p-2 rounded-xl bg-emerald-50 text-emerald-800">✅ Có mặt: ${cnt.P}</div>
-            <div class="p-2 rounded-xl bg-orange-50 text-orange-800">⏰ Muộn: ${cnt.late}</div>
-            <div class="p-2 rounded-xl bg-amber-50 text-amber-800">📝 Phép: ${cnt.E}</div>
-            <div class="p-2 rounded-xl bg-rose-50 text-rose-800">❌ Vắng: ${cnt.A}</div>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <input id="att-q" value="${esc(S.attSearch||"")}" oninput="S.attSearch=this.value;renAttRows('${kind}','${act.id}')" placeholder="🔍 Tìm nhanh tên thành viên..." class="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl border border-blue-200 text-xs font-bold" />
-            <select onchange="S.attFilterDept=this.value;render()" class="px-2.5 py-1.5 rounded-xl border border-blue-200 text-xs font-bold bg-white">
-              ${depts.map(d=>`<option value="${esc(d)}" ${S.attFilterDept===d?"selected":""}>${d==="ALL"?"Tất cả các Ban":esc(d)}</option>`).join("")}
-            </select>
-            ${isHead()?`<button onclick="togAttMyDept()" class="btn px-2.5 py-1.5 rounded-xl text-xs font-bold border ${sameDept(S.attFilterDept,curDept())?"bg-teal-600 text-white border-teal-600":"bg-teal-50 text-teal-800 border-teal-200"}">🏷️ ${sameDept(S.attFilterDept,curDept())?"Đang lọc Ban mình":"Chỉ Ban mình"}</button>`:""}
-          </div>
-          <div class="overflow-x-auto max-h-[52vh] overflow-y-auto c-scroll"><table class="w-full text-sm text-left"><thead class="text-xs text-slate-500 bg-slate-50 sticky top-0"><tr><th class="py-2 px-2">Họ tên</th><th class="px-2">Ban</th><th class="px-2">Ghi nhận</th><th class="px-2 text-right">Trạng thái</th></tr></thead><tbody id="att-tbody" class="divide-y">
-            ${buildAttRowsHTML(kind, act)}</tbody></table></div>` : `<div class="p-10 text-center text-slate-400 font-bold text-sm">Chọn hoặc tạo mới bên trái.</div>`}</div>
+
+          ${isM ? `<div class="card p-4 space-y-3">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <h4 class="font-extrabold text-blue-950 text-sm">📨 Đơn xin phép vắng của buổi họp này (${sesLeaves.length}${pendSesLeaves?` • ${pendSesLeaves} chờ duyệt`:""})</h4>
+              ${lvSt?.open?`<button onclick="openLeaveForm('${act.id}')" class="btn px-2.5 py-1 rounded-xl bg-sky-50 text-sky-800 border border-sky-200 font-bold text-xs">+ Nộp đơn</button>`:""}
+            </div>
+            ${sesLeaves.length ? `<div class="space-y-2">${sesLeaves.map(l => {
+              const m = S.members.find(x => x.id === l.memberId);
+              const canRev = isAnyMgr() && (m ? canAttendMember(m) : isBCN());
+              const stB = l.status==="approved" ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">✅ Đã duyệt phép</span>`
+                : l.status==="rejected" ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">❌ Từ chối</span>`
+                : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">⏳ Chờ duyệt</span>`;
+              return `<div class="p-3 rounded-xl bg-slate-50 border border-blue-100 flex flex-wrap justify-between items-start gap-2.5">
+                <div class="space-y-1 flex-1 min-w-[200px]">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-extrabold text-sm text-slate-900">${esc(l.memberName)}</span>
+                    ${l.dept?`<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${deptCls(l.dept)}">${esc(l.dept)}</span>`:""}
+                    ${stB}
+                    <span class="text-[10px] text-slate-400 font-semibold">• Nộp lúc ${fmtT(l.createdAt)}</span>
+                  </div>
+                  <div class="text-xs text-slate-700 whitespace-pre-wrap"><b>Lý do:</b> ${esc(l.reason)}</div>
+                  ${l.image?`<img src="${l.image}" onclick="zoomImg(this.src)" class="h-20 rounded-lg border cursor-zoom-in mt-1" />`:""}
+                  ${l.reviewNote?`<div class="text-[11px] text-indigo-700 font-bold">💬 Phản hồi (${esc(l.reviewedBy||"BCN")}): ${esc(l.reviewNote)}</div>`:""}
+                </div>
+                ${canRev?`<div class="flex flex-wrap gap-1 shrink-0">
+                  <button onclick="revLeave('${l.id}','approved')" class="btn px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-xs">✅ Duyệt phép</button>
+                  <button onclick="revLeave('${l.id}','rejected')" class="btn px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-bold text-xs">❌ Từ chối</button>
+                  ${isBCN()?`<button onclick="delLeave('${l.id}')" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs">🗑️</button>`:""}
+                </div>`:""}
+              </div>`;
+            }).join("")}</div>` : `<div class="p-4 text-center text-xs font-bold text-slate-400 bg-slate-50 rounded-xl border border-dashed">Chưa có đơn xin phép vắng nào cho buổi họp này.</div>`}
+          </div>` : ""}
+        ` : `<div class="card p-10 text-center text-slate-400 font-bold text-sm">Chọn hoặc tạo mới bên trái.</div>`}</div>
       </div>`;
     }
-    window.openNewSes = k => {
+
+    window.openNewSes = (k, editId = null) => {
       if (!isAnyMgr()) return openAdminLogin();
-      const defaultScope = isHead() && !canFullAttend() ? curDept() : "";
-      openModal(k==="meetings"?"🤝 Tạo Buổi Họp":"🎯 Tạo Hoạt động", `<form onsubmit="saveSes(event,'${k}')" class="space-y-3">
-        <input id="ss-t" required placeholder="Tên buổi họp / hoạt động * (VD: Họp ${isHead()?esc(curDept()):"CLB tuần 12"})" class="w-full px-3 py-2 rounded-xl border-2 border-blue-200 font-bold text-sm" />
-        <div class="grid sm:grid-cols-2 gap-2">
-          <input id="ss-d" type="date" value="${new Date().toISOString().slice(0,10)}" required class="px-3 py-2 rounded-xl border text-sm font-bold" />
-          <input id="ss-l" placeholder="Địa điểm" class="px-3 py-2 rounded-xl border text-sm font-bold" />
+      const old = editId ? S[k].find(x => x.id === editId) : null;
+      if (old && !canDelSes(old)) return toast("Chỉ BCN hoặc Trưởng ban tạo buổi này mới được sửa!", "warn");
+      const defaultScope = old ? (old.scopeDept || "") : (isHead() && !canFullAttend() ? curDept() : "");
+      const defDate = old?.date || new Date().toISOString().slice(0,10);
+      const defTime = old?.startTime || (k === "meetings" ? "19:00" : "08:00");
+      openModal(old ? (k==="meetings"?"✏️ Sửa Lịch Buổi Họp":"✏️ Sửa Hoạt động") : (k==="meetings"?"🤝 Tạo trước Lịch Buổi Họp":"🎯 Tạo Hoạt động"), `<form onsubmit="saveSes(event,'${k}','${editId||""}')" class="space-y-3">
+        <input id="ss-t" required value="${esc(old?.title||"")}" placeholder="Tên buổi họp / hoạt động * (VD: Họp ${isHead()?esc(curDept()):"CLB tuần 12"})" class="w-full px-3.5 py-2 rounded-xl border-2 border-blue-200 font-bold text-sm" />
+        <div class="grid sm:grid-cols-3 gap-2">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Ngày diễn ra *</label><input id="ss-d" type="date" value="${esc(defDate)}" required class="w-full px-3 py-2 rounded-xl border text-sm font-bold" /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Giờ bắt đầu ${k==="meetings"?"*":""}</label><input id="ss-tm" type="time" value="${esc(defTime)}" ${k==="meetings"?"required":""} class="w-full px-3 py-2 rounded-xl border-2 border-blue-200 text-sm font-extrabold" /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Địa điểm</label><input id="ss-l" value="${esc(old?.location||"")}" placeholder="Phòng / Link Meet" class="w-full px-3 py-2 rounded-xl border text-sm font-bold" /></div>
         </div>
+        ${k==="meetings"?`<div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-900">⏰ Cổng tự xin phép vắng sẽ tự động <b>đóng cửa trước 60 phút</b> so với giờ bắt đầu cuộc họp.</div>`:""}
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Phạm vi hiển thị mặc định</label>
           <select id="ss-scope" class="w-full px-3 py-2 rounded-xl border text-xs font-bold bg-white">
@@ -1504,16 +1646,130 @@
             ${getAllDepts().map(d => `<option value="${esc(d)}" ${sameDept(defaultScope, d)?"selected":""}>🏷️ Riêng ${esc(d)}</option>`).join("")}
           </select>
         </div>
-        <textarea id="ss-n" rows="2" placeholder="Ghi chú..." class="w-full p-2.5 rounded-xl border text-sm"></textarea>
-        <button class="btn w-full py-2.5 rounded-xl bg-blue-600 text-white font-bold">✅ Tạo</button></form>`, "max-w-lg");
+        <textarea id="ss-n" rows="2" placeholder="Nội dung dự kiến / Ghi chú..." class="w-full p-2.5 rounded-xl border text-sm">${esc(old?.note||"")}</textarea>
+        <button class="btn w-full py-2.5 rounded-xl bg-blue-600 text-white font-bold">💾 ${old?"Lưu thay đổi":"Tạo lịch ngay"}</button></form>`, "max-w-lg");
     };
-    window.saveSes = async (e,k) => {
+    window.saveSes = async (e, k, editId = "") => {
       e.preventDefault(); if (!isAnyMgr()) return;
-      const id = uid(k==="meetings"?"mt":"act"), scopeDept = $("ss-scope")?.value || "";
-      await dbSave(k, id, { title:$("ss-t").value.trim(), date:$("ss-d").value, location:$("ss-l").value.trim(), scopeDept, note:$("ss-n").value.trim(), createdBy:S.auth?.label||"BCN", createdByDept:isHead()?curDept():"", records:{}, checkinMeta:{}, createdAt:Date.now() });
+      const old = editId ? S[k].find(x => x.id === editId) : null;
+      const id = editId || uid(k==="meetings"?"mt":"act"), scopeDept = $("ss-scope")?.value || "";
+      const startTime = $("ss-tm")?.value || "";
+      await dbSave(k, id, {
+        ...(old || {}),
+        title: $("ss-t").value.trim(), date: $("ss-d").value, startTime,
+        leaveCutoffMin: old?.leaveCutoffMin || 60,
+        location: $("ss-l").value.trim(), scopeDept, note: $("ss-n").value.trim(),
+        createdBy: old?.createdBy || S.auth?.label || "BCN",
+        createdByDept: old ? (old.createdByDept || "") : (isHead() ? curDept() : ""),
+        records: old?.records || {}, checkinMeta: old?.checkinMeta || {},
+        createdAt: old?.createdAt || Date.now(), updatedAt: Date.now()
+      });
       S[k==="meetings"?"selMeetingId":"selActivityId"] = id;
       S.attFilterDept = scopeDept || "ALL";
-      logAction("attendance", `Tạo ${k==="meetings"?"buổi họp":"hoạt động"}: ${$("ss-t").value.trim()}`, scopeDept||"Toàn CLB"); closeModal(); toast("Đã tạo!","success");
+      logAction("attendance", `${old?"Sửa":"Tạo"} ${k==="meetings"?"lịch họp":"hoạt động"}: ${$("ss-t").value.trim()}`, `${$("ss-d").value} ${startTime} • ${scopeDept||"Toàn CLB"}`);
+      closeModal(); toast(old ? "Đã cập nhật lịch!" : "Đã tạo lịch thành công!", "success");
+    };
+
+    // --- CỔNG TỰ XIN PHÉP VẮNG HỌP (ĐÓNG TRƯỚC 60 PHÚT) ---
+    window.openLeavePortalModal = () => {
+      const upcoming = [...S.meetings].sort((a,b) => getSesStartTs(a) - getSesStartTs(b));
+      const openList = upcoming.filter(m => getMeetingLeaveState(m).open);
+      const closedSoon = upcoming.filter(m => getMeetingLeaveState(m).phase === "locked_soon");
+      openModal("📝 Cổng Tự xin phép vắng họp", `<div class="space-y-3">
+        <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-900">
+          ⏰ <b>Quy định:</b> Cổng chỉ nhận đơn xin phép <b>trước giờ họp bắt đầu tối thiểu 60 phút</b>. Khi BCN / Trưởng ban duyệt đơn, trạng thái <b>Có phép</b> sẽ tự động cập nhật vào bảng điểm danh.
+        </div>
+        ${openList.length ? `<div class="space-y-2"><div class="text-xs font-extrabold text-emerald-700">🟢 Các buổi họp đang mở cổng xin phép (${openList.length}):</div>${openList.map(m => {
+          const st = getMeetingLeaveState(m);
+          return `<div class="p-3 rounded-xl bg-white border-2 border-sky-200 flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <div class="font-extrabold text-sm text-blue-950">${esc(m.title)}</div>
+              <div class="text-xs text-slate-600 font-semibold">📅 ${esc(m.date)} • 🕒 ${esc(m.startTime)} ${m.location?`• 📍 ${esc(m.location)}`:""}</div>
+              <div class="text-[11px] font-bold text-emerald-700 mt-0.5">${st.label}</div>
+            </div>
+            <button onclick="openLeaveForm('${m.id}')" class="btn px-3.5 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs">📝 Xin phép buổi này</button>
+          </div>`;
+        }).join("")}</div>` : `<div class="p-5 text-center rounded-xl bg-slate-50 border border-dashed text-xs font-bold text-slate-500">Hiện chưa có buổi họp nào đang mở cổng xin phép (hoặc đã qua hạn trước 60 phút).</div>`}
+        ${closedSoon.length ? `<div class="space-y-1.5 pt-1"><div class="text-xs font-extrabold text-rose-700">🔒 Đã đóng cổng (sắp họp trong vòng 60 phút):</div>${closedSoon.map(m => `<div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800 flex justify-between"><span>${esc(m.title)}</span><span>🕒 ${esc(m.startTime)} (${esc(m.date)})</span></div>`).join("")}</div>` : ""}
+      </div>`, "max-w-xl");
+    };
+
+    window.openLeaveForm = mid => {
+      const m = S.meetings.find(x => x.id === mid); if (!m) return;
+      const st = getMeetingLeaveState(m);
+      if (!st.open) return toast("Cổng xin phép cho buổi họp này đã đóng (chỉ nhận trước giờ họp 60 phút)!", "error");
+      S.leaveImgBuf = "";
+      openModal(`📝 Gửi đơn xin phép vắng — ${esc(m.title)}`, `<form onsubmit="submitLeaveReq(event,'${mid}')" onpaste="pasteLeaveImg(event)" class="space-y-3">
+        <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-900 space-y-0.5">
+          <div>📅 Thời gian họp: <b>${esc(m.startTime)} ngày ${esc(m.date)}</b> ${m.location?`• 📍 ${esc(m.location)}`:""}</div>
+          <div class="text-emerald-700">${st.label}</div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Chọn tên của bạn trong danh sách CLB *</label>
+          <select id="lv-mem" required class="w-full px-3 py-2.5 rounded-xl border-2 border-blue-200 font-bold text-sm bg-white">
+            <option value="">-- Chọn Họ tên thành viên --</option>
+            ${sortMembers(S.members).map(mem => `<option value="${mem.id}">${esc(mem.name)} (${esc(mem.dept||"")})</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Lý do xin phép vắng chi tiết *</label>
+          <textarea id="lv-rs" required rows="3" placeholder="VD: Trùng lịch học môn thí nghiệm Hóa học từ 18h30 đến 20h30..." class="w-full p-2.5 rounded-xl border-2 border-blue-200 text-sm"></textarea>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-dashed border-blue-300 space-y-1.5">
+          <div class="text-xs font-bold text-blue-900">📎 Ảnh minh chứng lý do (TKB, lịch thi... — tùy chọn, hỗ trợ Ctrl+V):</div>
+          <input type="file" accept="image/*" onchange="hLeaveImg(this.files[0])" class="w-full text-xs font-bold" />
+          <div id="lv-pv" class="mt-1"></div>
+        </div>
+        <button id="lv-sub-btn" class="btn w-full py-2.5 rounded-xl bg-blue-600 text-white font-bold">🚀 Gửi đơn xin phép</button>
+      </form>`, "max-w-lg");
+    };
+    window.hLeaveImg = async f => { if (!f) return; S.leaveImgBuf = await compressImg(f, 1000, .72); $("lv-pv").innerHTML = `<img src="${S.leaveImgBuf}" class="max-h-36 rounded-xl border" />`; };
+    window.pasteLeaveImg = async ev => { const f = getClipImg(ev); if (!f) return; ev.preventDefault(); await hLeaveImg(f); toast("Đã dán ảnh minh chứng!", "success"); };
+    window.submitLeaveReq = async (e, mid) => {
+      e.preventDefault();
+      const ses = S.meetings.find(x => x.id === mid); if (!ses) return;
+      const st = getMeetingLeaveState(ses);
+      if (!st.open) return toast("Đã quá hạn xin phép (cổng đóng trước 60 phút khi cuộc họp bắt đầu)!", "error");
+      const memberId = $("lv-mem").value, mem = S.members.find(x => x.id === memberId);
+      const reason = $("lv-rs").value.trim();
+      if (!mem || !reason) return toast("Chọn đầy đủ họ tên và nhập lý do!", "warn");
+      const dup = S.leaves.find(l => l.meetingId === mid && l.memberId === memberId && l.status !== "rejected");
+      if (dup) return toast("Bạn đã gửi đơn xin phép cho buổi họp này rồi!", "warn");
+      const btn = $("lv-sub-btn"); if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang gửi đơn..."; }
+      try {
+        await dbSave("leaves", uid("lv"), {
+          meetingId: mid, meetingTitle: ses.title, memberId: mem.id, memberName: mem.name, dept: mem.dept || "",
+          reason, image: S.leaveImgBuf || "", status: "pending", reviewNote: "", createdAt: Date.now()
+        });
+        closeModal(); S.tab = "meetings"; S.selMeetingId = mid; render();
+        toast("Đã gửi đơn xin phép vắng! Chờ BCN / Trưởng ban duyệt.", "success");
+      } catch { if (btn) { btn.disabled = false; btn.textContent = "🚀 Gửi đơn xin phép"; } }
+    };
+    window.revLeave = async (lid, status) => {
+      const lv = S.leaves.find(x => x.id === lid); if (!lv) return;
+      const mem = S.members.find(x => x.id === lv.memberId);
+      if (!isAnyMgr() || (mem && !canAttendMember(mem))) return toast("Bạn không có quyền duyệt đơn phép của thành viên ban khác!", "warn");
+      let reviewNote = lv.reviewNote || "";
+      if (status === "rejected") {
+        const note = prompt("Nhập lý do từ chối (có thể bỏ trống):", reviewNote);
+        if (note === null) return;
+        reviewNote = note.trim();
+      }
+      await dbSave("leaves", lid, { ...lv, status, reviewNote, reviewedBy: S.auth?.label || "BCN", reviewedAt: Date.now() });
+      if (status === "approved" && lv.meetingId && lv.memberId) {
+        const ses = S.meetings.find(x => x.id === lv.meetingId);
+        if (ses) await dbSave("meetings", ses.id, { ...ses, records: { ...(ses.records || {}), [lv.memberId]: "E" } });
+      }
+      logAction("attendance", `${status==="approved"?"Duyệt":"Từ chối"} đơn phép: ${lv.memberName}`, lv.meetingTitle || "");
+      toast(status === "approved" ? "Đã duyệt phép & tự tích Có phép vào bảng điểm danh!" : "Đã từ chối đơn xin phép.", "success");
+    };
+    window.delLeave = async lid => {
+      if (!isBCN()) return;
+      const lv = S.leaves.find(x => x.id === lid);
+      if (await confirmBox("Xóa đơn xin phép?", "Xóa bản ghi đơn xin phép này?")) {
+        await dbDel("leaves", lid);
+        logAction("attendance", `Xóa đơn xin phép: ${lv?.memberName || lid}`, lv?.meetingTitle || "");
+      }
     };
     window.delSes = async (k,id) => {
       const s = S[k].find(x=>x.id===id); if (!s || !canDelSes(s)) return toast("Chỉ BCN hoặc Trưởng ban đã tạo mới được xóa buổi này!", "warn");
@@ -2507,6 +2763,9 @@
             }).join("")}</div>` : `<div class="text-xs text-slate-400 font-bold text-center py-4 bg-slate-50 rounded-xl border border-dashed">Chưa có mốc timeline nào.</div>`}
           </div>
 
+          <!-- KHÁCH MỜI & KHÁCH THAM DỰ (ĐĂNG KÝ QR + CHECK-IN) -->
+          ${renderEventGuestsCard(ev)}
+
           <!-- DỰ ÁN / GIAN HÀNG / MÔ HÌNH TRƯNG BÀY -->
           <div class="card p-4 space-y-3">
             <div class="flex justify-between items-center">
@@ -2581,6 +2840,7 @@
         status: $("ev-st").value, location: $("ev-loc").value.trim(), leadPerson: $("ev-lp").value.trim(),
         budgetPlanned: +$("ev-bg").value || 0, leadDept: $("ev-dp").value, linkedActivityId: $("ev-act").value,
         desc: $("ev-desc").value.trim(), posterImg: S.evPosterBuf || "",
+        regCode: old?.regCode || genQrCode6(), regOpen: old ? (old.regOpen !== false) : true, maxGuests: old?.maxGuests || 0,
         timeline: old?.timeline || [], projects: old?.projects || [],
         createdAt: old?.createdAt || Date.now(), updatedAt: Date.now()
       });
@@ -3397,6 +3657,9 @@
       event: ["Sự kiện", "bg-fuchsia-100 text-fuchsia-800"],
       finance: ["Sổ quỹ", "bg-emerald-100 text-emerald-800"],
       poll: ["Bình chọn", "bg-indigo-100 text-indigo-800"],
+      guest: ["Khách SK", "bg-pink-100 text-pink-800"],
+      cert: ["Chứng nhận", "bg-yellow-100 text-yellow-800"],
+      feedback: ["Góp ý", "bg-rose-100 text-rose-800"],
       member: ["Thành viên", "bg-amber-100 text-amber-800"],
       settings: ["Cài đặt", "bg-slate-200 text-slate-700"]
     };
@@ -3458,20 +3721,1113 @@
       XLSX.writeFile(wb, `NhatKy_CLB_STEM_${new Date().toISOString().slice(0,10)}.xlsx`);
     };
 
+    // =========================================================================
+    // 12. CHECK-IN & ĐĂNG KÝ KHÁCH THAM DỰ SỰ KIỆN / WORKSHOP
+    // =========================================================================
+    const GUEST_ROLES = ["Khách tham dự", "Khách mời", "Diễn giả", "Ban Giám khảo", "Nhà tài trợ"];
+
+    function getEvRegCode(ev) {
+      return (ev?.regCode || (ev?.id || "").slice(-6)).toUpperCase();
+    }
+
+    function renderEventGuestsCard(ev) {
+      const evGuests = S.guests.filter(g => g.eventId === ev.id).sort((a,b) => (b.checkedInAt||b.createdAt||0) - (a.checkedInAt||a.createdAt||0));
+      const checkedCnt = evGuests.filter(g => g.checkedIn).length;
+      const q = normStr(S.guestSearch || "");
+      const filtered = evGuests
+        .filter(g => S.guestFilterStatus==="ALL" || (S.guestFilterStatus==="in" ? g.checkedIn : !g.checkedIn))
+        .filter(g => !q || normStr(`${g.name} ${g.mssv} ${g.org} ${g.phone} ${g.ticketCode} ${g.role}`).includes(q));
+      const regOpen = ev.regOpen !== false;
+      const maxG = Number(ev.maxGuests) || 0;
+
+      return `<div class="card p-4 space-y-3 border-pink-200/80">
+        <div class="flex flex-wrap justify-between items-start gap-2">
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <h4 class="font-extrabold text-blue-950">🎫 Khách mời & Check-in Khách tham dự (${checkedCnt}/${evGuests.length}${maxG?` • Max ${maxG}`:""})</h4>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${regOpen?"bg-emerald-100 text-emerald-800":"bg-slate-200 text-slate-600"}">${regOpen?"🟢 Đang mở ĐK":"🔒 Đã đóng ĐK"}</span>
+              <span class="px-2 py-0.5 rounded-lg bg-fuchsia-50 text-fuchsia-800 font-mono-tech text-[10px] font-extrabold">Mã ĐK: ${esc(getEvRegCode(ev))}</span>
+            </div>
+            <p class="text-[11px] text-slate-500 font-semibold mt-0.5">Khách quét QR tự đăng ký nhận vé điện tử, đến nơi check-in bằng mã vé / MSSV và xuất giấy chứng nhận riêng cho khách.</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="openGuestRegQrModal('${ev.id}')" class="btn px-2.5 py-1.5 rounded-xl bg-fuchsia-600 text-white font-bold text-xs">📱 QR Đăng ký</button>
+            ${isAnyMgr()?`<button onclick="openGuestCheckinDesk('${ev.id}')" class="btn px-2.5 py-1.5 rounded-xl bg-teal-600 text-white font-bold text-xs">⚡ Bàn Check-in</button>`:""}
+            ${isAnyMgr()?`<button onclick="openAddGuestModal('${ev.id}')" class="btn px-2.5 py-1.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 font-bold text-xs">+ Thêm khách</button>`:""}
+            ${isAnyMgr()?`<button onclick="jumpGuestCert('${ev.id}')" class="btn px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 font-bold text-xs">🏅 GCN Khách</button>`:""}
+            <button onclick="expGuestsExcel('${ev.id}')" class="btn px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs">📊 Excel</button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <input value="${esc(S.guestSearch)}" oninput="S.guestSearch=this.value;render()" placeholder="🔍 Tìm tên khách, MSSV, đơn vị, mã vé..." class="flex-1 min-w-[170px] px-3 py-1.5 rounded-xl border border-blue-200 text-xs font-bold" />
+          <select onchange="S.guestFilterStatus=this.value;render()" class="px-2.5 py-1.5 rounded-xl border border-blue-200 text-xs font-bold bg-white">
+            <option value="ALL" ${S.guestFilterStatus==="ALL"?"selected":""}>Tất cả (${evGuests.length})</option>
+            <option value="in" ${S.guestFilterStatus==="in"?"selected":""}>✅ Đã check-in (${checkedCnt})</option>
+            <option value="out" ${S.guestFilterStatus==="out"?"selected":""}>⏳ Chưa check-in (${evGuests.length - checkedCnt})</option>
+          </select>
+        </div>
+
+        ${filtered.length ? `<div class="overflow-x-auto max-h-64 overflow-y-auto c-scroll"><table class="w-full text-xs text-left"><thead class="text-slate-500 bg-slate-50 border-y sticky top-0">
+          <tr><th class="py-2 px-2">Khách / Mã vé</th><th class="px-2">Đơn vị / MSSV</th><th class="px-2">Vai trò</th><th class="px-2 text-center">Check-in</th><th class="px-2 text-right">Thao tác</th></tr>
+        </thead><tbody class="divide-y">${filtered.map(g => `<tr class="hover:bg-blue-50/40">
+          <td class="py-2 px-2"><div class="font-extrabold text-slate-900">${esc(g.name)}</div><div class="text-[10px] font-mono-tech text-indigo-700 font-bold">${esc(g.ticketCode||"")} ${g.phone?`• ${esc(g.phone)}`:""}</div></td>
+          <td class="px-2 text-slate-600 font-semibold">${esc([g.org, g.mssv].filter(Boolean).join(" • ") || "—")}</td>
+          <td class="px-2"><span class="px-1.5 py-0.5 rounded bg-pink-50 text-pink-800 border border-pink-200 font-bold text-[10px]">${esc(g.role||"Khách tham dự")}</span></td>
+          <td class="px-2 text-center whitespace-nowrap">${g.checkedIn ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">✅ ${fmtHM(g.checkedInAt)}</span>` : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 font-bold text-[10px]">Chưa đến</span>`}</td>
+          <td class="px-2 text-right whitespace-nowrap space-x-1">
+            ${isAnyMgr()?`<button onclick="togGuestCheckin('${g.id}')" class="btn px-2 py-1 rounded-lg font-bold text-[11px] ${g.checkedIn?"bg-amber-50 text-amber-800 border border-amber-200":"bg-emerald-600 text-white"}">${g.checkedIn?"Hoàn tác":"✅ Check-in"}</button>`:""}
+            <button onclick="openGuestTicketModal('${g.id}')" class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-bold text-[11px]" title="Xem vé QR">🎫</button>
+            ${isAnyMgr()?`<button onclick="delGuest('${g.id}')" class="px-1.5 py-1 rounded-lg bg-rose-50 text-rose-600 font-bold text-[11px]">🗑️</button>`:""}
+          </td>
+        </tr>`).join("")}</tbody></table></div>` : `<div class="p-5 text-center text-xs font-bold text-slate-400 bg-slate-50 rounded-xl border border-dashed">Chưa có khách đăng ký nào. Bấm <b>📱 QR Đăng ký</b> để chia sẻ link cho khách!</div>`}
+      </div>`;
+    }
+
+    window.openGuestRegQrModal = async eid => {
+      const ev = S.events.find(x => x.id === eid); if (!ev) return;
+      let code = ev.regCode;
+      if (!code && isAnyMgr()) {
+        code = genQrCode6();
+        await dbSave("events", eid, { ...ev, regCode: code, regOpen: ev.regOpen !== false });
+      }
+      code = code || getEvRegCode(ev);
+      const url = `${location.href.split("?")[0]}?reg=${code}`;
+      const regOpen = ev.regOpen !== false;
+      openModal(`📱 Cổng Đăng ký Khách tham dự — ${esc(ev.title)}`, `<div class="grid md:grid-cols-12 gap-4 items-center">
+        <div class="md:col-span-6 flex flex-col items-center bg-gradient-to-b from-fuchsia-50 to-indigo-50 p-4 rounded-2xl border-2 border-fuchsia-200">
+          <div id="greg-qr-box" class="bg-white p-3 rounded-2xl shadow border"></div>
+          <div class="text-[11px] font-bold text-slate-500 mt-2">Hoặc nhập mã sự kiện tại mục <b>Đăng ký / Vé SK</b>:</div>
+          <div class="font-mono-tech text-3xl font-extrabold tracking-[0.22em] text-fuchsia-800 bg-white px-5 py-1.5 rounded-xl border-2 border-dashed border-fuchsia-400 mt-1">${esc(code)}</div>
+          <div class="flex flex-wrap justify-center gap-1.5 mt-3 w-full">
+            <button onclick="copyText(${JSON.stringify(url).replace(/"/g,'&quot;')})" class="btn px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold text-xs">📋 Copy link ĐK</button>
+            <button onclick="enterGuestRegByCode('${esc(code)}')" class="btn px-3 py-1.5 rounded-xl bg-fuchsia-600 text-white font-bold text-xs">🔗 Mở form ĐK</button>
+          </div>
+        </div>
+        <div class="md:col-span-6 space-y-3 text-xs">
+          <div class="p-3 rounded-xl bg-slate-50 border space-y-1">
+            <div class="font-extrabold text-sm text-blue-950">${esc(ev.title)}</div>
+            <div class="text-slate-600 font-semibold">📅 ${esc(ev.date||"—")} ${ev.timeRange?`• 🕒 ${esc(ev.timeRange)}`:""}</div>
+            <div class="text-slate-600 font-semibold">📍 ${esc(ev.location||"Chưa cập nhật")}</div>
+          </div>
+          ${isAnyMgr()?`<form onsubmit="saveGuestRegCfg(event,'${ev.id}')" class="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-2.5">
+            <div class="font-extrabold text-blue-900">⚙️ Cài đặt cổng đăng ký khách</div>
+            <label class="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer"><input id="gr-open" type="checkbox" ${regOpen?"checked":""} class="w-4 h-4 accent-emerald-600" /> Đang mở nhận đăng ký khách ngoài</label>
+            <div><label class="block font-bold text-slate-600 mb-1">Giới hạn số lượng khách (0 = không giới hạn)</label><input id="gr-max" type="number" min="0" value="${Number(ev.maxGuests)||0}" class="w-full px-3 py-1.5 rounded-lg border bg-white font-extrabold" /></div>
+            <button class="btn w-full py-2 rounded-xl bg-blue-600 text-white font-bold">💾 Lưu cài đặt</button>
+          </form>`:""}
+        </div>
+      </div>`, "max-w-3xl");
+      setTimeout(() => {
+        const box = $("greg-qr-box");
+        if (box && typeof QRCode !== "undefined") { box.innerHTML = ""; new QRCode(box, { text: url, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M }); }
+      }, 30);
+    };
+    window.saveGuestRegCfg = async (e, eid) => {
+      e.preventDefault(); if (!isAnyMgr()) return;
+      const ev = S.events.find(x => x.id === eid); if (!ev) return;
+      const regOpen = $("gr-open").checked, maxGuests = Math.max(0, +$("gr-max").value || 0);
+      await dbSave("events", eid, { ...ev, regCode: ev.regCode || genQrCode6(), regOpen, maxGuests, updatedAt: Date.now() });
+      logAction("guest", `${regOpen?"Mở":"Đóng"} đăng ký khách: ${ev.title}`, maxGuests ? `Max ${maxGuests} chỗ` : "Không giới hạn");
+      toast("Đã lưu cài đặt đăng ký khách!", "success"); closeModal();
+    };
+
+    window.openAddGuestModal = eid => {
+      if (!isAnyMgr()) return openAdminLogin();
+      const ev = S.events.find(x => x.id === eid); if (!ev) return;
+      openModal(`➕ Thêm Khách mời / Tham dự — ${esc(ev.title)}`, `<form onsubmit="saveManualGuest(event,'${eid}')" class="space-y-3">
+        <div class="grid sm:grid-cols-2 gap-2">
+          <input id="ag-n" required placeholder="Họ và tên *" class="px-3 py-2 rounded-xl border-2 border-blue-200 font-bold text-sm" />
+          <select id="ag-r" class="px-3 py-2 rounded-xl border-2 border-blue-200 font-bold text-sm bg-white">${GUEST_ROLES.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join("")}</select>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-2">
+          <input id="ag-org" placeholder="Đơn vị / Khoa / Lớp" class="px-3 py-2 rounded-xl border text-sm font-bold" />
+          <input id="ag-ms" placeholder="MSSV / Chức danh (tùy chọn)" class="px-3 py-2 rounded-xl border text-sm font-bold" />
+        </div>
+        <div class="grid sm:grid-cols-2 gap-2">
+          <input id="ag-ph" placeholder="SĐT / Email liên hệ" class="px-3 py-2 rounded-xl border text-sm" />
+          <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900 cursor-pointer"><input id="ag-in" type="checkbox" class="accent-emerald-600" /> Tích đã check-in ngay</label>
+        </div>
+        <button class="btn w-full py-2.5 rounded-xl bg-blue-600 text-white font-bold">💾 Lưu khách</button>
+      </form>`, "max-w-lg");
+    };
+    window.saveManualGuest = async (e, eid) => {
+      e.preventDefault(); if (!isAnyMgr()) return;
+      const ev = S.events.find(x => x.id === eid); if (!ev) return;
+      const checkedIn = $("ag-in").checked, now = Date.now(), name = $("ag-n").value.trim();
+      const ticketCode = "VE-" + genQrCode6();
+      await dbSave("guests", uid("gst"), {
+        eventId: eid, eventTitle: ev.title, name, role: $("ag-r").value,
+        org: $("ag-org").value.trim(), mssv: $("ag-ms").value.trim(), phone: $("ag-ph").value.trim(),
+        ticketCode, checkedIn, checkedInAt: checkedIn ? now : 0, createdAt: now
+      });
+      logAction("guest", `Thêm khách (${$("ag-r").value}): ${name}`, ev.title);
+      closeModal(); toast(`Đã thêm ${name} (Mã vé: ${ticketCode})!`, "success");
+    };
+
+    window.togGuestCheckin = async gid => {
+      if (!isAnyMgr()) return openAdminLogin();
+      const g = S.guests.find(x => x.id === gid); if (!g) return;
+      const next = !g.checkedIn;
+      await dbSave("guests", gid, { ...g, checkedIn: next, checkedInAt: next ? Date.now() : 0, checkedBy: next ? (S.auth?.label || "BCN") : "" });
+      logAction("guest", `${next?"Check-in":"Hoàn tác check-in"} khách: ${g.name}`, g.eventTitle || "");
+      toast(next ? `✅ Đã check-in ${g.name}!` : `Đã hoàn tác check-in ${g.name}.`, next ? "success" : "info");
+    };
+    window.delGuest = async gid => {
+      if (!isAnyMgr()) return;
+      const g = S.guests.find(x => x.id === gid);
+      if (await confirmBox("Xóa khách tham dự?", `Xóa "${g?.name || gid}" khỏi danh sách sự kiện?`)) {
+        await dbDel("guests", gid); logAction("guest", `Xóa khách: ${g?.name || gid}`, g?.eventTitle || "");
+      }
+    };
+
+    window.openGuestCheckinDesk = eid => {
+      if (!isAnyMgr()) return openAdminLogin();
+      const ev = S.events.find(x => x.id === eid); if (!ev) return;
+      openModal(`⚡ Bàn Check-in Khách nhanh — ${esc(ev.title)}`, `<div class="space-y-3">
+        <div class="p-3 rounded-xl bg-teal-50 border border-teal-200 space-y-2">
+          <div class="text-xs font-extrabold text-teal-900">Gõ mã vé (VD: VE-A7K9P2), MSSV hoặc Họ tên để check-in ngay:</div>
+          <div class="flex gap-2">
+            <input id="desk-q" oninput="renDeskList('${eid}')" onkeydown="if(event.key==='Enter'){event.preventDefault();deskQuickCheckin('${eid}');}" placeholder="Nhập mã vé / MSSV / Tên + Enter..." class="flex-1 px-3.5 py-2 rounded-xl border-2 border-teal-300 bg-white font-bold text-sm" autofocus />
+            <button onclick="deskQuickCheckin('${eid}')" class="btn px-4 py-2 rounded-xl bg-teal-600 text-white font-extrabold text-xs">⚡ Check-in</button>
+          </div>
+        </div>
+        <div id="desk-list" class="max-h-80 overflow-y-auto c-scroll space-y-1.5"></div>
+      </div>`, "max-w-2xl");
+      renDeskList(eid);
+    };
+    window.renDeskList = eid => {
+      const box = $("desk-list"); if (!box) return;
+      const q = normStr($("desk-q")?.value || "");
+      const list = S.guests.filter(g => g.eventId === eid)
+        .filter(g => !q || normStr(`${g.name} ${g.mssv} ${g.org} ${g.ticketCode} ${g.phone}`).includes(q))
+        .sort((a,b) => (a.checkedIn?1:0)-(b.checkedIn?1:0) || (a.name||"").localeCompare(b.name||""));
+      box.innerHTML = list.length ? list.map(g => `<div class="flex justify-between items-center gap-2 p-2.5 rounded-xl border ${g.checkedIn?"bg-emerald-50 border-emerald-200":"bg-white border-slate-200"}">
+        <div>
+          <div class="font-extrabold text-sm">${esc(g.name)} <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono-tech text-[10px]">${esc(g.ticketCode||"")}</span></div>
+          <div class="text-[11px] text-slate-500 font-semibold">${esc(g.role||"Khách tham dự")} ${g.org?`• ${esc(g.org)}`:""} ${g.mssv?`• ${esc(g.mssv)}`:""}</div>
+        </div>
+        <button onclick="togGuestCheckin('${g.id}').then(()=>renDeskList('${eid}'))" class="btn px-3 py-1.5 rounded-xl font-bold text-xs ${g.checkedIn?"bg-emerald-100 text-emerald-800":"bg-teal-600 text-white"}">${g.checkedIn?`✅ Đã vào (${fmtHM(g.checkedInAt)})`:"✅ Check-in"}</button>
+      </div>`).join("") : `<div class="p-6 text-center text-xs font-bold text-slate-400">Không tìm thấy khách nào khớp từ khóa.</div>`;
+    };
+    window.deskQuickCheckin = async eid => {
+      const q = normStr($("desk-q")?.value || ""); if (!q) return;
+      const hits = S.guests.filter(g => g.eventId === eid && (normStr(g.ticketCode) === q || normStr(g.mssv) === q || normStr(g.name).includes(q)));
+      if (!hits.length) return toast("Không tìm thấy khách khớp mã vé / MSSV này!", "error");
+      const target = hits.find(g => !g.checkedIn) || hits[0];
+      if (target.checkedIn) return toast(`${target.name} đã check-in lúc ${fmtHM(target.checkedInAt)} rồi!`, "info");
+      await togGuestCheckin(target.id);
+      if ($("desk-q")) { $("desk-q").value = ""; $("desk-q").focus(); }
+      renDeskList(eid);
+    };
+
+    window.openGuestTicketModal = gid => {
+      const g = S.guests.find(x => x.id === gid); if (!g) return;
+      const ev = S.events.find(x => x.id === g.eventId);
+      const url = `${location.href.split("?")[0]}?gcheck=${g.eventId}&gid=${g.id}`;
+      openModal(`🎫 Vé điện tử — ${esc(g.name)}`, `<div class="flex flex-col items-center text-center space-y-3">
+        <div class="w-full p-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white space-y-1">
+          <div class="text-[11px] font-mono-tech uppercase tracking-widest opacity-85">E-TICKET • CLB STEM</div>
+          <div class="text-lg font-extrabold">${esc(ev?.title || g.eventTitle || "Sự kiện CLB STEM")}</div>
+          <div class="text-xs opacity-90">📅 ${esc(ev?.date||"—")} ${ev?.timeRange?`• 🕒 ${esc(ev.timeRange)}`:""} ${ev?.location?`• 📍 ${esc(ev.location)}`:""}</div>
+        </div>
+        <div id="gt-qr" class="bg-white p-3 rounded-2xl border-2 border-indigo-200 shadow"></div>
+        <div class="font-mono-tech text-xl font-extrabold tracking-widest text-indigo-800">${esc(g.ticketCode)}</div>
+        <div class="text-sm font-extrabold text-slate-900">${esc(g.name)} <span class="px-2 py-0.5 rounded bg-pink-100 text-pink-800 text-xs">${esc(g.role||"Khách tham dự")}</span></div>
+        <div class="text-xs text-slate-600 font-semibold">${esc([g.org, g.mssv].filter(Boolean).join(" • "))}</div>
+        <div class="text-xs font-extrabold ${g.checkedIn?"text-emerald-700":"text-amber-700"}">${g.checkedIn?`✅ Đã check-in lúc ${fmtT(g.checkedInAt)}`:"⏳ Đưa mã QR này tại bàn đón tiếp để check-in"}</div>
+      </div>`, "max-w-sm");
+      setTimeout(() => {
+        const box = $("gt-qr");
+        if (box && typeof QRCode !== "undefined") { box.innerHTML = ""; new QRCode(box, { text: url, width: 190, height: 190, correctLevel: QRCode.CorrectLevel.M }); }
+      }, 30);
+    };
+
+    window.expGuestsExcel = eid => {
+      if (!window.XLSX) return toast("Thiếu thư viện Excel.", "error");
+      const ev = S.events.find(x => x.id === eid);
+      const rows = S.guests.filter(g => g.eventId === eid).map((g,i) => ({
+        STT: i+1, "Mã vé": g.ticketCode||"", "Họ và tên": g.name, "Vai trò": g.role||"Khách tham dự", "Đơn vị / Lớp": g.org||"", "MSSV": g.mssv||"", "Liên hệ": g.phone||"",
+        "Check-in": g.checkedIn ? "Đã check-in" : "Chưa đến", "Giờ check-in": g.checkedInAt ? fmtT(g.checkedInAt) : ""
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows), wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "KhachThamDu");
+      XLSX.writeFile(wb, `KhachThamDu_${(ev?.title||"SuKien").replace(/\s+/g,"_")}.xlsx`);
+    };
+
+    window.openManualGuestRegModal = () => openModal("🎫 Đăng ký Sự kiện / Xem Vé điện tử", `<form onsubmit="goManualGuestReg(event)" class="space-y-3">
+      <p class="text-xs text-slate-600 font-semibold">Nhập mã sự kiện 6 ký tự do CLB STEM cung cấp:</p>
+      <input id="m-greg-code" required maxlength="6" placeholder="VD: S8K2P4" class="w-full text-center uppercase tracking-[0.25em] text-2xl font-extrabold px-4 py-2.5 rounded-2xl border-2 border-fuchsia-300" />
+      <button class="btn w-full py-2.5 rounded-xl bg-fuchsia-600 text-white font-bold">🚀 Mở cổng đăng ký</button>
+    </form>`, "max-w-sm");
+    window.goManualGuestReg = e => {
+      e.preventDefault();
+      const code = $("m-greg-code").value.trim().toUpperCase();
+      const hit = S.events.find(ev => getEvRegCode(ev) === code || ev.id === code);
+      if (!hit) return toast("Không tìm thấy sự kiện với mã này!", "error");
+      closeModal(); enterGuestRegByCode(getEvRegCode(hit));
+    };
+    window.enterGuestRegByCode = code => {
+      closeModal(); S.guestReg = { code: String(code||"").toUpperCase(), ticketId: null }; S.view = "guest_reg"; render();
+    };
+    window.exitGuestRegView = () => {
+      S.view = "main"; S.guestReg = null;
+      if (location.search.includes("reg=") || location.search.includes("gcheck=")) history.replaceState({}, "", location.href.split("?")[0]);
+      render();
+    };
+
+    function renderGuestRegView() {
+      const gr = S.guestReg || {};
+      const ev = S.events.find(x => getEvRegCode(x) === String(gr.code||"").toUpperCase() || x.id === gr.eventId);
+      if (!ev) return `<div class="card p-8 max-w-md mx-auto text-center space-y-3"><div class="text-4xl">⏳</div><h2 class="font-extrabold text-lg">Đang tải thông tin sự kiện...</h2></div>`;
+
+      // If scanned ticket ?gcheck=EID&gid=GID
+      if (gr.scanGid) {
+        const g = S.guests.find(x => x.id === gr.scanGid);
+        if (!g) return `<div class="card p-6 max-w-md mx-auto text-center space-y-3"><div class="text-4xl">❌</div><h2 class="font-extrabold text-rose-700">Không tìm thấy vé khách này!</h2></div>`;
+        return `<div class="card p-6 max-w-md mx-auto text-center space-y-3 border-teal-300">
+          <div class="text-4xl">${g.checkedIn ? "✅" : "🎫"}</div>
+          <h2 class="text-lg font-extrabold text-blue-950">${esc(g.name)}</h2>
+          <div class="text-xs font-mono-tech font-extrabold text-indigo-700">${esc(g.ticketCode)} • ${esc(g.role||"Khách tham dự")}</div>
+          <div class="text-xs text-slate-600">${esc([g.org, g.mssv].filter(Boolean).join(" • "))}</div>
+          <div class="p-3 rounded-xl ${g.checkedIn?"bg-emerald-50 text-emerald-800":"bg-amber-50 text-amber-800"} text-xs font-extrabold">${g.checkedIn?`✅ Đã check-in lúc ${fmtT(g.checkedInAt)}`:"⏳ Vé hợp lệ — chưa check-in"}</div>
+          ${isAnyMgr()?`<button onclick="togGuestCheckin('${g.id}')" class="btn w-full py-2.5 rounded-xl ${g.checkedIn?"bg-amber-500":"bg-emerald-600"} text-white font-extrabold">${g.checkedIn?"↩️ Hoàn tác check-in":"✅ Xác nhận Check-in ngay"}</button>`:`<button onclick="openAdminLogin()" class="btn w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">🔐 Đăng nhập BTC để Check-in vé này</button>`}
+        </div>`;
+      }
+
+      const savedTid = gr.ticketId || localStorage.getItem(`clb_guest_ticket_${ev.id}`);
+      const myTicket = savedTid ? S.guests.find(x => x.id === savedTid) : null;
+      if (myTicket) {
+        const tUrl = `${location.href.split("?")[0]}?gcheck=${ev.id}&gid=${myTicket.id}`;
+        setTimeout(() => {
+          const box = $("my-gt-qr");
+          if (box && typeof QRCode !== "undefined") { box.innerHTML = ""; new QRCode(box, { text: tUrl, width: 195, height: 195, correctLevel: QRCode.CorrectLevel.M }); }
+        }, 40);
+        return `<div class="card p-6 max-w-md mx-auto text-center space-y-3 border-emerald-300">
+          <div class="p-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white space-y-1">
+            <div class="text-[11px] font-mono-tech uppercase tracking-widest opacity-85">VÉ THAM DỰ • CLB STEM</div>
+            <h2 class="text-lg font-extrabold">${esc(ev.title)}</h2>
+            <div class="text-xs opacity-90">📅 ${esc(ev.date||"—")} ${ev.timeRange?`• 🕒 ${esc(ev.timeRange)}`:""}</div>
+          </div>
+          <div class="flex justify-center"><div id="my-gt-qr" class="bg-white p-3 rounded-2xl border-2 border-indigo-200 shadow"></div></div>
+          <div class="font-mono-tech text-2xl font-extrabold tracking-widest text-indigo-800">${esc(myTicket.ticketCode)}</div>
+          <div class="text-sm font-extrabold text-slate-900">${esc(myTicket.name)} (${esc(myTicket.role||"Khách tham dự")})</div>
+          <div class="text-xs text-slate-500 font-semibold">${esc([myTicket.org, myTicket.mssv].filter(Boolean).join(" • "))}</div>
+          <div class="p-2.5 rounded-xl text-xs font-extrabold ${myTicket.checkedIn?"bg-emerald-50 text-emerald-800":"bg-sky-50 text-sky-900"}">${myTicket.checkedIn?`✅ Đã check-in thành công lúc ${fmtT(myTicket.checkedInAt)}`:"📸 Chụp màn hình vé QR này để check-in tại bàn đón tiếp!"}</div>
+          <button onclick="localStorage.removeItem('clb_guest_ticket_${ev.id}');S.guestReg.ticketId=null;render()" class="text-xs text-slate-500 underline font-bold">Đăng ký cho người khác</button>
+        </div>`;
+      }
+
+      const curCnt = S.guests.filter(g => g.eventId === ev.id).length;
+      const maxG = Number(ev.maxGuests) || 0;
+      const full = maxG > 0 && curCnt >= maxG;
+      if (ev.regOpen === false || full) {
+        return `<div class="card p-6 max-w-md mx-auto text-center space-y-3 border-rose-200">
+          <div class="text-4xl">🔒</div>
+          <h2 class="text-lg font-extrabold text-rose-700">${full ? `Sự kiện đã đủ ${maxG} chỗ đăng ký!` : "Cổng đăng ký sự kiện hiện đã đóng!"}</h2>
+          <p class="text-xs text-slate-600 font-semibold">${esc(ev.title)}</p>
+          <button onclick="exitGuestRegView()" class="btn w-full py-2.5 rounded-xl bg-blue-600 text-white font-bold">Về trang chính CLB</button>
+        </div>`;
+      }
+
+      return `<div class="card p-5 max-w-lg mx-auto space-y-3.5">
+        <div class="text-center border-b pb-3 space-y-1">
+          <span class="px-2.5 py-0.5 rounded-full bg-fuchsia-100 text-fuchsia-800 text-xs font-extrabold">🎫 ĐĂNG KÝ KHÁCH THAM DỰ WORKSHOP</span>
+          <h2 class="text-lg sm:text-xl font-extrabold text-blue-950">${esc(ev.title)}</h2>
+          <p class="text-xs text-slate-500 font-semibold">📅 ${esc(ev.date||"—")} ${ev.timeRange?`• 🕒 ${esc(ev.timeRange)}`:""} ${ev.location?`• 📍 ${esc(ev.location)}`:""}</p>
+          ${maxG?`<div class="text-xs font-extrabold text-indigo-700">Đã đăng ký: ${curCnt}/${maxG} chỗ</div>`:""}
+        </div>
+        ${ev.posterImg?`<img src="${ev.posterImg}" class="w-full max-h-44 object-cover rounded-xl border" />`:""}
+        <form onsubmit="submitPublicGuestReg(event,'${ev.id}')" class="space-y-2.5">
+          <input id="pg-n" required placeholder="Họ và tên đầy đủ *" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-blue-200 font-bold text-sm" />
+          <div class="grid sm:grid-cols-2 gap-2">
+            <input id="pg-org" required placeholder="Khoa / Lớp / Đơn vị công tác *" class="px-3 py-2 rounded-xl border font-bold text-sm" />
+            <input id="pg-ms" placeholder="MSSV (nếu là sinh viên)" class="px-3 py-2 rounded-xl border font-bold text-sm" />
+          </div>
+          <div class="grid sm:grid-cols-2 gap-2">
+            <input id="pg-ph" placeholder="Số điện thoại / Email" class="px-3 py-2 rounded-xl border text-sm" />
+            <select id="pg-rl" class="px-3 py-2 rounded-xl border font-bold text-sm bg-white">${GUEST_ROLES.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join("")}</select>
+          </div>
+          <button id="pg-btn" class="btn w-full py-3 rounded-xl bg-gradient-to-r from-fuchsia-600 to-indigo-600 text-white font-extrabold text-sm">🎟️ Xác nhận đăng ký & Nhận vé QR</button>
+        </form>
+      </div>`;
+    }
+    window.submitPublicGuestReg = async (e, eid) => {
+      e.preventDefault();
+      const ev = S.events.find(x => x.id === eid); if (!ev || ev.regOpen === false) return toast("Cổng đăng ký đã đóng!", "error");
+      const maxG = Number(ev.maxGuests) || 0;
+      if (maxG > 0 && S.guests.filter(g => g.eventId === eid).length >= maxG) return toast("Sự kiện đã đủ số lượng chỗ!", "error");
+      const btn = $("pg-btn"); if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang tạo vé QR..."; }
+      const id = uid("gst"), ticketCode = "VE-" + genQrCode6();
+      try {
+        await dbSave("guests", id, {
+          eventId: eid, eventTitle: ev.title, name: $("pg-n").value.trim(), org: $("pg-org").value.trim(),
+          mssv: $("pg-ms").value.trim(), phone: $("pg-ph").value.trim(), role: $("pg-rl").value,
+          ticketCode, checkedIn: false, checkedInAt: 0, createdAt: Date.now()
+        });
+        localStorage.setItem(`clb_guest_ticket_${eid}`, id);
+        S.guestReg.ticketId = id;
+        toast("🎉 Đăng ký thành công! Vé QR đã sẵn sàng.", "success");
+        render();
+      } catch { if (btn) { btn.disabled = false; btn.textContent = "🎟️ Xác nhận đăng ký"; } }
+    };
+
+    // =========================================================================
+    // 13. TAB: TRÌNH XUẤT GIẤY CHỨNG NHẬN (TÁCH RIÊNG KHÁCH MỜI & THÀNH VIÊN CLB)
+    // =========================================================================
+    function defaultCertLayout(scope) {
+      return {
+        name: { enabled: true, x: 50, y: 47, size: 54, color: "#1e3a8a", upper: true, font: "serif" },
+        role: { enabled: true, x: 50, y: 58, size: 26, color: scope === "guest" ? "#9d174d" : "#0f766e", upper: false, font: "sans" },
+        org:  { enabled: true, x: 50, y: 65, size: 21, color: "#334155", upper: false, font: "sans" },
+        meta: { enabled: true, x: 50, y: 83, size: 17, color: "#475569", upper: false, font: "mono" }
+      };
+    }
+
+    // Tạo phôi nền STEM mặc định trực tiếp trên canvas nếu chưa tải ảnh phôi Canva
+    function drawDefaultCertBg(ctx, W, H, scope, title, subtitle) {
+      const isG = scope === "guest";
+      const g = ctx.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, isG ? "#fffbeb" : "#f0f9ff");
+      g.addColorStop(0.5, "#ffffff");
+      g.addColorStop(1, isG ? "#fdf2f8" : "#ecfdf5");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+      // Viền đôi trang trọng
+      ctx.strokeStyle = isG ? "#be185d" : "#1d4ed8"; ctx.lineWidth = 14; ctx.strokeRect(36, 36, W - 72, H - 72);
+      ctx.strokeStyle = isG ? "#d97706" : "#0891b2"; ctx.lineWidth = 3; ctx.strokeRect(58, 58, W - 116, H - 116);
+
+      // Góc trang trí
+      const corners = [[58,58,1,1],[W-58,58,-1,1],[58,H-58,1,-1],[W-58,H-58,-1,-1]];
+      ctx.fillStyle = isG ? "#d97706" : "#0ea5e9";
+      corners.forEach(([cx,cy,dx,dy]) => {
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + dx*42, cy); ctx.lineTo(cx, cy + dy*42); ctx.closePath(); ctx.fill();
+      });
+
+      // Tiêu đề phôi mặc định
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = "#475569"; ctx.font = "700 22px 'Be Vietnam Pro', sans-serif";
+      ctx.fillText("CÂU LẠC BỘ STEM — TRƯỜNG ĐẠI HỌC TÂY NGUYÊN", W/2, 130);
+
+      ctx.fillStyle = isG ? "#9d174d" : "#1e3a8a";
+      ctx.font = "800 58px Georgia, serif";
+      ctx.fillText(isG ? "GIẤY CHỨNG NHẬN THAM DỰ" : "GIẤY CHỨNG NHẬN THÀNH VIÊN", W/2, 225);
+
+      ctx.fillStyle = isG ? "#b45309" : "#0369a1";
+      ctx.font = "700 22px 'Be Vietnam Pro', sans-serif";
+      ctx.fillText(title || (isG ? "TRÂN TRỌNG CHỨNG NHẬN KHÁCH MỜI / NGƯỜI THAM DỰ" : "GHI NHẬN ĐÓNG GÓP TÍCH CỰC CỦA THÀNH VIÊN CLB STEM"), W/2, 290);
+
+      if (subtitle) {
+        ctx.fillStyle = "#64748b"; ctx.font = "600 18px 'Be Vietnam Pro', sans-serif";
+        ctx.fillText(subtitle, W/2, 330);
+      }
+
+      // Đường kẻ chữ ký
+      ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(W*0.66, H-175); ctx.lineTo(W*0.87, H-175); ctx.stroke();
+      ctx.fillStyle = "#334155"; ctx.font = "700 18px 'Be Vietnam Pro', sans-serif";
+      ctx.fillText("TM. BAN CHỦ NHIỆM CLB STEM", W*0.765, H-145);
+    }
+
+    async function renderCertToCanvas(canvas, batch, rec) {
+      if (!canvas || !batch) return;
+      const W = 1600, H = 1131; // Tỷ lệ chuẩn A4 ngang
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext("2d");
+
+      if (batch.templateImg) {
+        await new Promise(res => {
+          const im = new Image();
+          if (/^https?:\/\//i.test(batch.templateImg)) im.crossOrigin = "anonymous";
+          im.onload = () => {
+            canvas.width = im.naturalWidth || W; canvas.height = im.naturalHeight || H;
+            ctx.drawImage(im, 0, 0, canvas.width, canvas.height);
+            res();
+          };
+          im.onerror = () => { drawDefaultCertBg(ctx, W, H, batch.scope, batch.title, batch.subtitle); res(); };
+          im.src = batch.templateImg;
+        });
+      } else {
+        drawDefaultCertBg(ctx, W, H, batch.scope, batch.title, batch.subtitle);
+      }
+
+      const CW = canvas.width, CH = canvas.height, scale = CW / 1600;
+      const lay = { ...defaultCertLayout(batch.scope), ...(batch.layout || {}) };
+      const vals = {
+        name: rec?.name || "Nguyễn Văn Mẫu",
+        role: rec?.role || (batch.scope === "guest" ? "Khách mời tham dự Workshop STEM" : "Thành viên CLB STEM"),
+        org: rec?.org || "",
+        meta: [batch.issueDate ? `Ngày cấp: ${batch.issueDate}` : "", rec?.certNo ? `Mã số: ${rec.certNo}` : ""].filter(Boolean).join("  •  ")
+      };
+
+      const fontFam = f => f === "serif" ? "Georgia, 'Times New Roman', serif" : f === "mono" ? "'JetBrains Mono', monospace" : "'Be Vietnam Pro', sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ["name", "role", "org", "meta"].forEach(k => {
+        const cfg = lay[k];
+        if (!cfg?.enabled || !vals[k]) return;
+        const txt = cfg.upper ? String(vals[k]).toUpperCase() : String(vals[k]);
+        const px = Math.round((Number(cfg.size) || 28) * scale);
+        ctx.fillStyle = cfg.color || "#1e293b";
+        ctx.font = `${k==="name"?"800":"700"} ${px}px ${fontFam(cfg.font)}`;
+        ctx.fillText(txt, (Number(cfg.x) / 100) * CW, (Number(cfg.y) / 100) * CH, CW * 0.86);
+      });
+    }
+
+    function renderCertsTab() {
+      const isG = S.certScope === "guest";
+      const scoped = S.certs.filter(c => (c.scope || "member") === S.certScope).sort((a,b) => (b.updatedAt||b.createdAt||0) - (a.updatedAt||a.createdAt||0));
+      if (!S.selCertId || !scoped.some(c => c.id === S.selCertId)) S.selCertId = scoped[0]?.id || null;
+      const cur = scoped.find(c => c.id === S.selCertId);
+      const guestBatchesCnt = S.certs.filter(c => c.scope === "guest").length;
+      const memBatchesCnt = S.certs.filter(c => (c.scope || "member") === "member").length;
+
+      const recs = cur?.recipients || [];
+      if (S.certPreviewIdx >= recs.length) S.certPreviewIdx = 0;
+      const pvRec = recs[S.certPreviewIdx] || { name: isG ? "Nguyễn Minh Khách" : "Nguyễn Văn Thành Viên", role: isG ? "Khách mời tham dự" : "Thành viên Ban Khoa học & STEM", org: isG ? "Khoa KHTN & CN" : "CLB STEM", certNo: `${isG?"KH":"TV"}-001` };
+      const lay = cur ? { ...defaultCertLayout(cur.scope), ...(cur.layout || {}) } : null;
+      const af = S.certActiveField || "name";
+      const fCfg = lay?.[af];
+
+      return `<div class="space-y-4">
+        <div class="card p-4 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-3">
+            <div>
+              <h2 class="text-lg font-extrabold text-blue-950">🏅 Trình xuất Giấy chứng nhận điện tử (E-Certificate)</h2>
+              <p class="text-xs text-slate-500 font-semibold">Tách biệt hoàn toàn 2 khu vực: <b>Khách mời / Khách tham dự</b> và <b>Thành viên CLB STEM</b>. Hỗ trợ tải phôi Canva, xuất hàng loạt ZIP / PDF và mở cổng tự tra cứu.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="openManualCertLookupModal()" class="btn px-3 py-2 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 font-bold text-xs">🔍 Trang tự tra cứu GCN</button>
+              ${isAnyMgr()?`<button onclick="openCertBatchModal()" class="btn px-4 py-2 rounded-xl ${isG?"bg-fuchsia-600":"bg-blue-600"} text-white font-bold text-xs">+ Tạo đợt GCN ${isG?"Khách mời":"Thành viên CLB"}</button>`:""}
+            </div>
+          </div>
+
+          <!-- 2 KHU VỰC TÁCH BIỆT RÕ RÀNG -->
+          <div class="grid sm:grid-cols-2 gap-2.5 p-1.5 rounded-2xl bg-slate-100 border">
+            <button onclick="S.certScope='guest';S.selCertId=null;S.certPreviewIdx=0;render()" class="btn py-2.5 px-4 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-between ${isG?"bg-gradient-to-r from-fuchsia-600 to-pink-600 text-white shadow":"bg-white text-slate-700 hover:bg-fuchsia-50"}">
+              <span>🎫 PHẦN 1: Khách mời & Khách tham dự</span>
+              <span class="px-2 py-0.5 rounded-lg text-[11px] font-mono-tech ${isG?"bg-white/20 text-white":"bg-fuchsia-100 text-fuchsia-800"}">${guestBatchesCnt} đợt</span>
+            </button>
+            <button onclick="S.certScope='member';S.selCertId=null;S.certPreviewIdx=0;render()" class="btn py-2.5 px-4 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-between ${!isG?"bg-gradient-to-r from-blue-600 to-cyan-600 text-white shadow":"bg-white text-slate-700 hover:bg-blue-50"}">
+              <span>🎓 PHẦN 2: Thành viên CLB STEM</span>
+              <span class="px-2 py-0.5 rounded-lg text-[11px] font-mono-tech ${!isG?"bg-white/20 text-white":"bg-blue-100 text-blue-800"}">${memBatchesCnt} đợt</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid lg:grid-cols-12 gap-4">
+          <!-- Danh sách đợt cấp chứng nhận -->
+          <div class="lg:col-span-4 card p-4 space-y-3 h-fit">
+            <div class="flex justify-between items-center">
+              <h3 class="font-extrabold text-sm ${isG?"text-fuchsia-900":"text-blue-950"}">${isG?"🎫 Đợt cấp GCN Khách mời":"🎓 Đợt cấp GCN Thành viên"}</h3>
+              ${isAnyMgr()?`<button onclick="openCertBatchModal()" class="btn px-2.5 py-1 rounded-lg ${isG?"bg-fuchsia-600":"bg-blue-600"} text-white font-bold text-xs">+ Tạo</button>`:""}
+            </div>
+            <div class="space-y-2 max-h-[62vh] overflow-y-auto c-scroll">
+              ${scoped.length ? scoped.map(b => `<div onclick="S.selCertId='${b.id}';S.certPreviewIdx=0;render()" class="p-3 rounded-xl border-2 cursor-pointer ${b.id===cur?.id?(isG?"border-fuchsia-500 bg-fuchsia-50/70":"border-blue-600 bg-blue-50"):"border-slate-100 bg-white"}">
+                <div class="flex justify-between items-start gap-2">
+                  <div class="font-extrabold text-sm text-slate-900">${esc(b.title)}</div>
+                  ${isAnyMgr()?`<div class="flex gap-1 shrink-0"><button onclick="event.stopPropagation();openCertBatchModal('${b.id}')" class="text-blue-600 text-xs">✏️</button><button onclick="event.stopPropagation();delCertBatch('${b.id}')" class="text-rose-500 text-xs">🗑️</button></div>`:""}
+                </div>
+                <div class="text-[11px] text-slate-500 font-semibold mt-0.5">Mã tra cứu: <b class="font-mono-tech text-indigo-700">${esc(b.code)}</b> • 📅 ${esc(b.issueDate||"—")}</div>
+                <div class="text-xs font-bold ${isG?"text-fuchsia-700":"text-blue-700"} mt-1">👤 ${(b.recipients||[]).length} người nhận ${b.templateImg?"• 🖼️ Phôi riêng":"• ✨ Phôi mẫu"}</div>
+              </div>`).join("") : `<div class="p-6 text-center text-xs font-bold text-slate-400">Chưa có đợt chứng nhận nào trong mục này.</div>`}
+            </div>
+          </div>
+
+          <!-- Studio thiết kế & Xuất chứng nhận -->
+          <div class="lg:col-span-8 space-y-4">${cur ? `
+            <div class="card p-4 space-y-3">
+              <div class="flex flex-wrap justify-between items-start gap-2 border-b pb-3">
+                <div>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isG?"bg-fuchsia-100 text-fuchsia-800":"bg-blue-100 text-blue-800"}">${isG?"🎫 CHỨNG NHẬN KHÁCH MỜI / THAM DỰ":"🎓 CHỨNG NHẬN THÀNH VIÊN CLB"}</span>
+                  <h3 class="text-lg font-extrabold text-blue-950 mt-1">${esc(cur.title)}</h3>
+                  <div class="text-xs text-slate-500 font-semibold">Mã tự tải: <b class="font-mono-tech text-indigo-700">${esc(cur.code)}</b> • Tổng: <b>${recs.length}</b> người nhận</div>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <button onclick="openCertShareModal('${cur.id}')" class="btn px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-bold text-xs">📱 QR Tự tải GCN</button>
+                  <button onclick="dlOneCertPng('${cur.id}',${S.certPreviewIdx})" class="btn px-3 py-1.5 rounded-xl bg-sky-600 text-white font-bold text-xs">🖼️ Tải 1 PNG</button>
+                  <button onclick="exportCertBatchZip('${cur.id}')" class="btn px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-xs">📦 Xuất ZIP (${recs.length})</button>
+                  <button onclick="exportCertBatchPdf('${cur.id}')" class="btn px-3 py-1.5 rounded-xl bg-rose-600 text-white font-bold text-xs">📄 Xuất PDF</button>
+                </div>
+              </div>
+
+              <!-- Canvas Preview + Click to place -->
+              <div class="space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                  <span class="text-slate-600">👁️ Xem trước (${recs.length ? `${S.certPreviewIdx+1}/${recs.length}: ${esc(pvRec.name)}` : "Mẫu thử"})${isAnyMgr()?" — <b>Bấm trực tiếp lên ảnh để đặt vị trí chữ!</b>":""}</span>
+                  ${recs.length > 1 ? `<div class="flex gap-1"><button onclick="stepCertPv(-1)" class="px-2.5 py-1 rounded-lg bg-slate-100 border font-bold">◀ Trước</button><button onclick="stepCertPv(1)" class="px-2.5 py-1 rounded-lg bg-slate-100 border font-bold">Sau ▶</button></div>` : ""}
+                </div>
+                <div class="bg-slate-900 rounded-2xl p-2 flex justify-center overflow-hidden">
+                  <canvas id="cert-pv-canvas" onclick="clickPlaceCertField(event)" class="max-w-full max-h-[420px] rounded-xl bg-white ${isAnyMgr()?"cursor-crosshair":""} shadow-lg"></canvas>
+                </div>
+              </div>
+
+              <!-- Thanh tinh chỉnh tọa độ & phôi (BCN / Trưởng ban) -->
+              ${isAnyMgr() ? `<div class="p-3.5 rounded-2xl bg-slate-50 border border-blue-200 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs font-extrabold text-blue-950">🎨 Chọn ô chữ để chỉnh vị trí:</span>
+                    ${[["name","Họ tên"],["role","Vai trò / Dự án"],["org","Đơn vị / Ban"],["meta","Ngày & Mã"]].map(([k,l])=>`<button type="button" onclick="S.certActiveField='${k}';render()" class="px-2.5 py-1 rounded-lg text-xs font-bold border ${af===k?"bg-blue-600 text-white border-blue-600":"bg-white text-slate-700"}">${l}</button>`).join("")}
+                  </div>
+                  <div class="flex gap-1.5">
+                    <label class="btn px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold text-xs cursor-pointer">🖼️ Tải phôi Canva<input type="file" accept="image/*" class="hidden" onchange="uploadCertTpl('${cur.id}',this.files[0]);this.value=''" /></label>
+                    ${cur.templateImg?`<button onclick="clearCertTpl('${cur.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 font-bold text-xs">Dùng phôi mẫu</button>`:""}
+                  </div>
+                </div>
+                <div class="grid sm:grid-cols-6 gap-2 items-center text-xs font-bold">
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" ${fCfg?.enabled?"checked":""} onchange="updCertField('${cur.id}','${af}','enabled',this.checked)" class="accent-blue-600" /> Hiện ô này</label>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" ${fCfg?.upper?"checked":""} onchange="updCertField('${cur.id}','${af}','upper',this.checked)" class="accent-blue-600" /> IN HOA</label>
+                  <div>X: <span id="cf-x-v">${fCfg?.x??50}</span>%<input type="range" min="5" max="95" value="${fCfg?.x??50}" oninput="$('cf-x-v').textContent=this.value;updCertField('${cur.id}','${af}','x',+this.value,true)" onchange="saveCertLayoutNow('${cur.id}')" class="w-full accent-blue-600" /></div>
+                  <div>Y: <span id="cf-y-v">${fCfg?.y??50}</span>%<input type="range" min="5" max="95" value="${fCfg?.y??50}" oninput="$('cf-y-v').textContent=this.value;updCertField('${cur.id}','${af}','y',+this.value,true)" onchange="saveCertLayoutNow('${cur.id}')" class="w-full accent-blue-600" /></div>
+                  <div>Cỡ: <span id="cf-s-v">${fCfg?.size??36}</span><input type="range" min="12" max="96" value="${fCfg?.size??36}" oninput="$('cf-s-v').textContent=this.value;updCertField('${cur.id}','${af}','size',+this.value,true)" onchange="saveCertLayoutNow('${cur.id}')" class="w-full accent-blue-600" /></div>
+                  <div class="flex items-center gap-1.5">
+                    <input type="color" value="${fCfg?.color||"#1e3a8a"}" oninput="updCertField('${cur.id}','${af}','color',this.value,true)" onchange="saveCertLayoutNow('${cur.id}')" class="w-8 h-8 rounded border cursor-pointer" />
+                    <select onchange="updCertField('${cur.id}','${af}','font',this.value)" class="flex-1 px-1.5 py-1 rounded-lg border bg-white text-[11px] font-bold">
+                      <option value="serif" ${fCfg?.font==="serif"?"selected":""}>Serif</option>
+                      <option value="sans" ${fCfg?.font==="sans"?"selected":""}>Sans</option>
+                      <option value="mono" ${fCfg?.font==="mono"?"selected":""}>Mono</option>
+                    </select>
+                  </div>
+                </div>
+              </div>` : ""}
+            </div>
+
+            <!-- Danh sách người nhận của đợt -->
+            <div class="card p-4 space-y-3">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <h4 class="font-extrabold text-sm text-blue-950">📋 Danh sách nhận Chứng nhận (${recs.length} người)</h4>
+                ${isAnyMgr()?`<button onclick="openCertRecipientsModal('${cur.id}')" class="btn px-3 py-1.5 rounded-xl ${isG?"bg-fuchsia-600":"bg-blue-600"} text-white font-bold text-xs">⚡ Nạp / Sửa danh sách ${isG?"Khách":"Thành viên"}</button>`:""}
+              </div>
+              ${recs.length ? `<div class="overflow-x-auto max-h-60 overflow-y-auto c-scroll"><table class="w-full text-xs text-left"><thead class="text-slate-500 bg-slate-50 border-y sticky top-0">
+                <tr><th class="py-1.5 px-2">#</th><th class="px-2">Họ tên</th><th class="px-2">Vai trò / Thành tích</th><th class="px-2">Đơn vị / Ban</th><th class="px-2 text-right">Tải</th></tr>
+              </thead><tbody class="divide-y">${recs.map((r,i) => `<tr class="${i===S.certPreviewIdx?"bg-blue-50/80":""} hover:bg-slate-50">
+                <td class="py-1.5 px-2 font-mono-tech text-slate-400 font-bold">${esc(r.certNo || (i+1))}</td>
+                <td class="px-2 font-extrabold"><button onclick="S.certPreviewIdx=${i};render()" class="hover:underline text-left">${esc(r.name)}</button></td>
+                <td class="px-2 text-slate-700 font-semibold">${esc(r.role||"")}</td>
+                <td class="px-2 text-slate-500">${esc(r.org||"")}</td>
+                <td class="px-2 text-right whitespace-nowrap space-x-1">
+                  <button onclick="S.certPreviewIdx=${i};render()" class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold">👁️</button>
+                  <button onclick="dlOneCertPng('${cur.id}',${i})" class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">⬇️</button>
+                  ${isAnyMgr()?`<button onclick="remCertRec('${cur.id}',${i})" class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 font-bold">✕</button>`:""}
+                </td>
+              </tr>`).join("")}</tbody></table></div>` : `<div class="p-5 text-center text-xs font-bold text-slate-400 bg-slate-50 rounded-xl border border-dashed">Chưa nạp danh sách người nhận. Bấm nút <b>⚡ Nạp danh sách</b> ở trên!</div>`}
+            </div>
+          ` : `<div class="card p-10 text-center text-slate-400 font-bold text-sm">Chọn hoặc tạo một đợt Giấy chứng nhận ở cột bên trái.</div>`}</div>
+        </div>
+      </div>`;
+    }
+
+    function drawActiveCertCanvas() {
+      const cv = $("cert-pv-canvas"); if (!cv) return;
+      const cur = S.certs.find(c => c.id === S.selCertId); if (!cur) return;
+      const recs = cur.recipients || [];
+      const rec = recs[S.certPreviewIdx] || { name: cur.scope==="guest"?"Nguyễn Minh Khách":"Nguyễn Văn Thành Viên", role: cur.scope==="guest"?"Khách mời tham dự Workshop":"Thành viên CLB STEM", org: cur.scope==="guest"?"Khoa KHTN & CN":"CLB STEM", certNo: `${cur.scope==="guest"?"KH":"TV"}-001` };
+      renderCertToCanvas(cv, cur, rec);
+    }
+    window.stepCertPv = d => {
+      const cur = S.certs.find(c => c.id === S.selCertId); if (!cur?.recipients?.length) return;
+      S.certPreviewIdx = (S.certPreviewIdx + d + cur.recipients.length) % cur.recipients.length;
+      render();
+    };
+    window.clickPlaceCertField = async ev => {
+      if (!isAnyMgr()) return;
+      const cv = $("cert-pv-canvas"), cur = S.certs.find(c => c.id === S.selCertId);
+      if (!cv || !cur) return;
+      const r = cv.getBoundingClientRect();
+      const x = Math.min(95, Math.max(5, Math.round(((ev.clientX - r.left) / r.width) * 100)));
+      const y = Math.min(95, Math.max(5, Math.round(((ev.clientY - r.top) / r.height) * 100)));
+      const af = S.certActiveField || "name";
+      const lay = { ...defaultCertLayout(cur.scope), ...(cur.layout || {}) };
+      lay[af] = { ...lay[af], x, y };
+      cur.layout = lay;
+      await dbSave("certs", cur.id, { ...cur, layout: lay, updatedAt: Date.now() });
+      toast(`Đã đặt ô "${af}" tại (${x}%, ${y}%)`, "info");
+    };
+    window.updCertField = async (cid, field, prop, val, liveOnly = false) => {
+      const cur = S.certs.find(c => c.id === cid); if (!cur) return;
+      const lay = { ...defaultCertLayout(cur.scope), ...(cur.layout || {}) };
+      lay[field] = { ...lay[field], [prop]: val };
+      cur.layout = lay;
+      drawActiveCertCanvas();
+      if (!liveOnly) await dbSave("certs", cid, { ...cur, layout: lay, updatedAt: Date.now() });
+    };
+    window.saveCertLayoutNow = async cid => {
+      const cur = S.certs.find(c => c.id === cid); if (!cur) return;
+      await dbSave("certs", cid, { ...cur, layout: cur.layout, updatedAt: Date.now() });
+    };
+    window.uploadCertTpl = async (cid, f) => {
+      if (!f || !isAnyMgr()) return;
+      const cur = S.certs.find(c => c.id === cid); if (!cur) return;
+      const img = await compressImg(f, 1600, .86);
+      await dbSave("certs", cid, { ...cur, templateImg: img, updatedAt: Date.now() });
+      logAction("cert", `Cập nhật phôi GCN: ${cur.title}`);
+      toast("Đã cập nhật phôi giấy chứng nhận!", "success");
+    };
+    window.clearCertTpl = async cid => {
+      if (!isAnyMgr()) return;
+      const cur = S.certs.find(c => c.id === cid); if (!cur) return;
+      await dbSave("certs", cid, { ...cur, templateImg: "", updatedAt: Date.now() });
+      toast("Đã chuyển về phôi mẫu mặc định.", "info");
+    };
+
+    window.jumpGuestCert = eid => {
+      S.certScope = "guest"; S.tab = "certs"; render();
+      const exist = S.certs.find(c => c.scope === "guest" && c.eventId === eid);
+      if (exist) { S.selCertId = exist.id; render(); }
+      else openCertBatchModal(null, eid);
+    };
+
+    window.openCertBatchModal = (cid = null, preEvId = "") => {
+      if (!isAnyMgr()) return openAdminLogin();
+      const c = cid ? S.certs.find(x => x.id === cid) : null;
+      const scope = c ? (c.scope || "member") : S.certScope;
+      const isG = scope === "guest";
+      const ev = preEvId ? S.events.find(x => x.id === preEvId) : null;
+      const defTitle = c ? c.title : (ev ? `Chứng nhận ${isG?"Khách tham dự":"Thành viên"} — ${ev.title}` : "");
+      openModal(c ? "✏️ Sửa Đợt Chứng nhận" : (isG ? "🎫 Tạo đợt GCN Khách mời / Tham dự" : "🎓 Tạo đợt GCN Thành viên CLB"), `<form onsubmit="saveCertBatch(event,'${cid||""}','${scope}')" class="space-y-3">
+        <div class="p-2.5 rounded-xl ${isG?"bg-fuchsia-50 border-fuchsia-200 text-fuchsia-900":"bg-blue-50 border-blue-200 text-blue-900"} border text-xs font-extrabold">
+          ${isG?"🎫 Phân loại: Giấy chứng nhận dành riêng cho KHÁCH MỜI / KHÁCH THAM DỰ":"🎓 Phân loại: Giấy chứng nhận dành riêng cho THÀNH VIÊN CLB STEM"}
+        </div>
+        <input id="cb-t" required value="${esc(defTitle)}" placeholder="Tên đợt chứng nhận * (VD: Workshop STEM Tiếng Anh 2026)" class="w-full px-3.5 py-2 rounded-xl border-2 border-blue-200 font-bold text-sm" />
+        <input id="cb-sub" value="${esc(c?.subtitle||"")}" placeholder="Dòng mô tả phụ trên phôi mặc định (tùy chọn)" class="w-full px-3 py-2 rounded-xl border text-sm" />
+        <div class="grid sm:grid-cols-2 gap-2">
+          <div><label class="block text-xs font-bold mb-1">Ngày cấp hiển thị</label><input id="cb-dt" value="${esc(c?.issueDate || new Date().toLocaleDateString("vi-VN"))}" class="w-full px-3 py-2 rounded-xl border text-sm font-bold" /></div>
+          <div><label class="block text-xs font-bold mb-1">Gắn Sự kiện (để nạp danh sách nhanh)</label><select id="cb-ev" class="w-full px-3 py-2 rounded-xl border text-xs font-bold bg-white"><option value="">-- Không gắn sự kiện --</option>${S.events.map(e=>`<option value="${e.id}" ${(c?.eventId||preEvId)===e.id?"selected":""}>🎪 ${esc(e.title)}</option>`).join("")}</select></div>
+        </div>
+        <button class="btn w-full py-2.5 rounded-xl ${isG?"bg-fuchsia-600":"bg-blue-600"} text-white font-bold">💾 Lưu đợt Chứng nhận</button>
+      </form>`, "max-w-lg");
+    };
+    window.saveCertBatch = async (e, cid, scope) => {
+      e.preventDefault(); if (!isAnyMgr()) return;
+      const old = cid ? S.certs.find(x => x.id === cid) : null;
+      const id = cid || uid("crt"), evId = $("cb-ev").value;
+      let initRecs = old?.recipients || [];
+      // Nếu tạo mới đợt Khách gắn Sự kiện có khách đã check-in -> tự nạp sẵn
+      if (!old && scope === "guest" && evId) {
+        const gs = S.guests.filter(g => g.eventId === evId && g.checkedIn);
+        const srcList = gs.length ? gs : S.guests.filter(g => g.eventId === evId);
+        initRecs = srcList.map((g, i) => ({ name: g.name, role: g.role || "Khách tham dự", org: [g.org, g.mssv].filter(Boolean).join(" • "), mssv: g.mssv || "", certNo: `KH-${String(i+1).padStart(3,"0")}` }));
+      }
+      await dbSave("certs", id, {
+        scope, title: $("cb-t").value.trim(), subtitle: $("cb-sub").value.trim(),
+        issueDate: $("cb-dt").value.trim(), eventId: evId,
+        code: old?.code || genQrCode6(),
+        templateImg: old?.templateImg || "",
+        layout: old?.layout || defaultCertLayout(scope),
+        recipients: initRecs,
+        createdBy: old?.createdBy || S.auth?.label || "BCN",
+        createdAt: old?.createdAt || Date.now(), updatedAt: Date.now()
+      });
+      S.certScope = scope; S.selCertId = id; S.certPreviewIdx = 0;
+      logAction("cert", `${old?"Sửa":"Tạo"} đợt GCN (${scope==="guest"?"Khách":"Thành viên"}): ${$("cb-t").value.trim()}`);
+      closeModal(); toast("Đã lưu đợt Chứng nhận!", "success");
+    };
+    window.delCertBatch = async cid => {
+      if (!isAnyMgr()) return;
+      const c = S.certs.find(x => x.id === cid);
+      if (await confirmBox("Xóa đợt Chứng nhận?", `Xóa "${c?.title || cid}"?`)) {
+        await dbDel("certs", cid); logAction("cert", `Xóa đợt GCN: ${c?.title || cid}`);
+      }
+    };
+    window.remCertRec = async (cid, idx) => {
+      const cur = S.certs.find(c => c.id === cid); if (!cur) return;
+      const arr = [...(cur.recipients || [])]; arr.splice(idx, 1);
+      await dbSave("certs", cid, { ...cur, recipients: arr, updatedAt: Date.now() });
+    };
+
+    window.openCertRecipientsModal = cid => {
+      if (!isAnyMgr()) return openAdminLogin();
+      const cur = S.certs.find(c => c.id === cid); if (!cur) return;
+      const isG = cur.scope === "guest";
+      const textLines = (cur.recipients || []).map(r => [r.name, r.role, r.org, r.mssv].join(" | ")).join("\n");
+
+      const quickImports = isG ? `
+        <div class="p-3 rounded-xl bg-fuchsia-50 border border-fuchsia-200 space-y-2 text-xs">
+          <div class="font-extrabold text-fuchsia-950">⚡ Nạp tự động từ Khách mời / Khách tham dự Sự kiện:</div>
+          <div class="flex flex-wrap gap-2">
+            <select id="cr-ev" class="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border bg-white font-bold">
+              ${S.events.map(e=>`<option value="${e.id}" ${cur.eventId===e.id?"selected":""}>🎪 ${esc(e.title)} (${S.guests.filter(g=>g.eventId===e.id).length} khách)</option>`).join("") || `<option value="">(Chưa có sự kiện)</option>`}
+            </select>
+            <button type="button" onclick="impGuestsToCertText(true)" class="btn px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">⬇️ Khách đã Check-in</button>
+            <button type="button" onclick="impGuestsToCertText(false)" class="btn px-3 py-1.5 rounded-lg bg-fuchsia-600 text-white font-bold">⬇️ Toàn bộ đã ĐK</button>
+          </div>
+        </div>` : `
+        <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-2 text-xs">
+          <div class="font-extrabold text-blue-950">⚡ Nạp tự động từ Thành viên CLB STEM:</div>
+          <div class="grid sm:grid-cols-2 gap-2">
+            <div class="flex gap-1.5">
+              <select id="cr-act" class="flex-1 px-2 py-1.5 rounded-lg border bg-white font-bold">
+                ${S.activities.map(a=>`<option value="${a.id}">🎯 ${esc(a.title)}</option>`).join("") || `<option value="">(Chưa có hoạt động)</option>`}
+              </select>
+              <button type="button" onclick="impActMemsToCertText()" class="btn px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold shrink-0">⬇️ Đã điểm danh</button>
+            </div>
+            <div class="flex gap-1.5">
+              <select id="cr-dept" class="flex-1 px-2 py-1.5 rounded-lg border bg-white font-bold">
+                <option value="ALL">🌐 Toàn bộ thành viên CLB</option>
+                ${getAllDepts().map(d=>`<option value="${esc(d)}">🏷️ ${esc(d)}</option>`).join("")}
+              </select>
+              <button type="button" onclick="impDeptMemsToCertText()" class="btn px-2.5 py-1.5 rounded-lg bg-blue-600 text-white font-bold shrink-0">⬇️ Nạp TV</button>
+            </div>
+          </div>
+          ${S.events.length ? `<div class="flex gap-1.5 pt-1">
+            <select id="cr-evp" class="flex-1 px-2 py-1.5 rounded-lg border bg-white font-bold">${S.events.map(e=>`<option value="${e.id}" ${cur.eventId===e.id?"selected":""}>🚀 Dự án của: ${esc(e.title)}</option>`).join("")}</select>
+            <button type="button" onclick="impEvProjMemsToCertText()" class="btn px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold shrink-0">⬇️ Nạp theo Dự án</button>
+          </div>` : ""}
+        </div>`;
+
+      openModal(`📋 Nạp / Sửa danh sách nhận GCN — ${esc(cur.title)}`, `<form onsubmit="saveCertRecipients(event,'${cid}')" class="space-y-3">
+        ${quickImports}
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Danh sách mỗi người 1 dòng theo định dạng: <code>Họ tên | Vai trò / Thành tích | Đơn vị / Ban | MSSV (tùy chọn)</code></label>
+          <textarea id="cr-txt" rows="10" placeholder="Nguyễn Văn A | ${isG?"Khách mời danh dự":"Thành viên Ban Tổ chức"} | ${isG?"Khoa KHTN":"Ban Khoa học & STEM"} | 23101234" class="w-full p-3 rounded-xl border-2 border-blue-200 font-mono-tech text-xs">${esc(textLines)}</textarea>
+        </div>
+        <button class="btn w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold">💾 Lưu danh sách người nhận</button>
+      </form>`, "max-w-2xl");
+    };
+    window.impGuestsToCertText = onlyChecked => {
+      const eid = $("cr-ev")?.value; if (!eid) return toast("Chọn một sự kiện trước!", "warn");
+      const list = S.guests.filter(g => g.eventId === eid && (!onlyChecked || g.checkedIn));
+      if (!list.length) return toast("Chưa có khách nào khớp điều kiện!", "warn");
+      $("cr-txt").value = list.map(g => [g.name, g.role || "Khách tham dự", g.org || "", g.mssv || ""].join(" | ")).join("\n");
+      toast(`Đã nạp ${list.length} khách vào danh sách!`, "success");
+    };
+    window.impActMemsToCertText = () => {
+      const aid = $("cr-act")?.value, act = S.activities.find(a => a.id === aid);
+      if (!act) return toast("Chọn hoạt động trước!", "warn");
+      const list = sortMembers(S.members).filter(m => act.records?.[m.id] === "P");
+      if (!list.length) return toast("Chưa có thành viên nào điểm danh Có mặt ở hoạt động này!", "warn");
+      $("cr-txt").value = list.map(m => [m.name, `${m.role||"Thành viên"} — Tham gia ${act.title}`, m.dept || "", m.mssv || ""].join(" | ")).join("\n");
+      toast(`Đã nạp ${list.length} thành viên đã điểm danh!`, "success");
+    };
+    window.impDeptMemsToCertText = () => {
+      const d = $("cr-dept")?.value || "ALL";
+      const list = sortMembers(S.members).filter(m => d === "ALL" || sameDept(m.dept, d));
+      if (!list.length) return toast("Không có thành viên nào!", "warn");
+      $("cr-txt").value = list.map(m => [m.name, m.role || "Thành viên CLB STEM", m.dept || "", m.mssv || ""].join(" | ")).join("\n");
+      toast(`Đã nạp ${list.length} thành viên CLB!`, "success");
+    };
+    window.impEvProjMemsToCertText = () => {
+      const eid = $("cr-evp")?.value, ev = S.events.find(e => e.id === eid);
+      if (!ev || !(ev.projects||[]).length) return toast("Sự kiện này chưa có dự án nào!", "warn");
+      const lines = [];
+      ev.projects.forEach(pr => {
+        const names = [pr.leader, ...(pr.membersText || "").split(/[,;\n]+/)].map(x => (x||"").trim()).filter(Boolean);
+        [...new Set(names)].forEach(nm => {
+          const mem = S.members.find(m => normKey(m.name) === normKey(nm));
+          lines.push([nm, `Dự án: ${pr.name}`, mem?.dept || pr.dept || "CLB STEM", mem?.mssv || ""].join(" | "));
+        });
+      });
+      if (!lines.length) return toast("Các dự án chưa điền tên thành viên!", "warn");
+      $("cr-txt").value = lines.join("\n");
+      toast(`Đã nạp ${lines.length} lượt thành viên dự án!`, "success");
+    };
+    window.saveCertRecipients = async (e, cid) => {
+      e.preventDefault();
+      const cur = S.certs.find(c => c.id === cid); if (!cur) return;
+      const pfx = cur.scope === "guest" ? "KH" : "TV";
+      const recs = $("cr-txt").value.split("\n").map(l => l.trim()).filter(Boolean).map((line, i) => {
+        const parts = line.split("|").map(s => s.trim());
+        return { name: parts[0] || "", role: parts[1] || "", org: parts[2] || "", mssv: parts[3] || "", certNo: `${pfx}-${String(i+1).padStart(3,"0")}` };
+      }).filter(r => r.name);
+      await dbSave("certs", cid, { ...cur, recipients: recs, updatedAt: Date.now() });
+      S.certPreviewIdx = 0; closeModal();
+      logAction("cert", `Cập nhật ${recs.length} người nhận GCN: ${cur.title}`);
+      toast(`Đã lưu ${recs.length} người nhận chứng nhận!`, "success");
+    };
+
+    window.dlOneCertPng = async (cid, idx) => {
+      const cur = S.certs.find(c => c.id === cid); if (!cur) return;
+      const rec = (cur.recipients || [])[idx] || { name: "Mau", role: "", org: "", certNo: "001" };
+      const cv = document.createElement("canvas");
+      await renderCertToCanvas(cv, cur, rec);
+      const a = document.createElement("a");
+      a.href = cv.toDataURL("image/png");
+      a.download = `GCN_${normKey(rec.name) || "stem"}.png`;
+      a.click();
+    };
+    window.exportCertBatchZip = async cid => {
+      if (!window.JSZip) return toast("Thiếu thư viện JSZip!", "error");
+      const cur = S.certs.find(c => c.id === cid);
+      if (!cur?.recipients?.length) return toast("Chưa có danh sách người nhận để xuất!", "warn");
+      toast(`📦 Đang tạo ${cur.recipients.length} giấy chứng nhận vào file ZIP...`, "info");
+      const zip = new JSZip(), cv = document.createElement("canvas");
+      for (let i = 0; i < cur.recipients.length; i++) {
+        const r = cur.recipients[i];
+        await renderCertToCanvas(cv, cur, r);
+        const b64 = cv.toDataURL("image/png").split(",")[1];
+        zip.file(`${String(i+1).padStart(2,"0")}_${normKey(r.name) || "gcn"}.png`, b64, { base64: true });
+      }
+      const blob = await zip.generateAsync({ type: "blob" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+      a.download = `GCN_${cur.scope==="guest"?"KhachMoi":"ThanhVien"}_${normKey(cur.title)}.zip`;
+      a.click();
+      toast(`✅ Đã xuất xong ${cur.recipients.length} chứng nhận!`, "success");
+    };
+    window.exportCertBatchPdf = async cid => {
+      if (!window.jspdf?.jsPDF) return toast("Thiếu thư viện jsPDF!", "error");
+      const cur = S.certs.find(c => c.id === cid);
+      if (!cur?.recipients?.length) return toast("Chưa có danh sách người nhận!", "warn");
+      toast(`📄 Đang xuất file PDF ${cur.recipients.length} trang...`, "info");
+      const { jsPDF } = window.jspdf, pdf = new jsPDF("l", "mm", "a4"), cv = document.createElement("canvas");
+      for (let i = 0; i < cur.recipients.length; i++) {
+        if (i > 0) pdf.addPage();
+        await renderCertToCanvas(cv, cur, cur.recipients[i]);
+        pdf.addImage(cv.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 297, 210);
+      }
+      pdf.save(`GCN_${cur.scope==="guest"?"KhachMoi":"ThanhVien"}_${normKey(cur.title)}.pdf`);
+      toast("✅ Đã tải file PDF in ấn!", "success");
+    };
+
+    window.openCertShareModal = cid => {
+      const cur = S.certs.find(c => c.id === cid); if (!cur) return;
+      const url = `${location.href.split("?")[0]}?cert=${cur.code}`;
+      openModal(`📱 Cổng Tự Tra cứu & Tải Chứng nhận — ${esc(cur.title)}`, `<div class="flex flex-col items-center text-center space-y-3">
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold ${cur.scope==="guest"?"bg-fuchsia-100 text-fuchsia-800":"bg-blue-100 text-blue-800"}">${cur.scope==="guest"?"🎫 DÀNH CHO KHÁCH MỜI / THAM DỰ":"🎓 DÀNH CHO THÀNH VIÊN CLB"}</span>
+        <div id="cert-sh-qr" class="bg-white p-3 rounded-2xl border-2 border-indigo-200 shadow"></div>
+        <div class="text-xs text-slate-500 font-bold">Mã tra cứu chứng nhận:</div>
+        <div class="font-mono-tech text-3xl font-extrabold tracking-[0.22em] text-indigo-800 bg-indigo-50 px-5 py-1.5 rounded-xl border-2 border-dashed border-indigo-300">${esc(cur.code)}</div>
+        <div class="flex gap-2">
+          <button onclick="copyText(${JSON.stringify(url).replace(/"/g,'&quot;')})" class="btn px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs">📋 Copy link gửi Zalo</button>
+          <button onclick="enterCertLookup('${esc(cur.code)}')" class="btn px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">👁️ Xem thử cổng tra cứu</button>
+        </div>
+      </div>`, "max-w-md");
+      setTimeout(() => {
+        const box = $("cert-sh-qr");
+        if (box && typeof QRCode !== "undefined") { box.innerHTML = ""; new QRCode(box, { text: url, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M }); }
+      }, 30);
+    };
+
+    window.openManualCertLookupModal = () => openModal("🏅 Tra cứu & Tải Giấy chứng nhận", `<form onsubmit="goManualCertLookup(event)" class="space-y-3">
+      <p class="text-xs text-slate-600 font-semibold">Nhập mã đợt chứng nhận 6 ký tự (hoặc chọn nhanh đợt có sẵn):</p>
+      <input id="m-cert-code" maxlength="6" placeholder="VD: C7K2P9" class="w-full text-center uppercase tracking-[0.25em] text-2xl font-extrabold px-4 py-2.5 rounded-2xl border-2 border-emerald-300" />
+      ${S.certs.length ? `<div class="space-y-1.5 max-h-48 overflow-y-auto c-scroll">${S.certs.map(c => `<button type="button" onclick="enterCertLookup('${esc(c.code)}')" class="w-full p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50 border text-left text-xs font-bold flex justify-between items-center"><span>${c.scope==="guest"?"🎫":"🎓"} ${esc(c.title)}</span><span class="font-mono-tech text-indigo-700">${esc(c.code)}</span></button>`).join("")}</div>` : ""}
+      <button class="btn w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold">🚀 Tra cứu</button>
+    </form>`, "max-w-md");
+    window.goManualCertLookup = e => {
+      e.preventDefault();
+      const code = $("m-cert-code").value.trim().toUpperCase();
+      if (!code) return toast("Nhập mã đợt chứng nhận!", "warn");
+      enterCertLookup(code);
+    };
+    window.enterCertLookup = code => {
+      closeModal(); S.certLookup = { code: String(code||"").toUpperCase(), q: "", selIdx: null }; S.view = "cert_lookup"; render();
+    };
+    window.exitCertLookupView = () => {
+      S.view = "main"; S.certLookup = null;
+      if (location.search.includes("cert=")) history.replaceState({}, "", location.href.split("?")[0]);
+      render();
+    };
+
+    function renderCertLookupView() {
+      const cl = S.certLookup || {};
+      const batch = S.certs.find(c => (c.code||"").toUpperCase() === String(cl.code||"").toUpperCase());
+      if (!batch) return `<div class="card p-8 max-w-md mx-auto text-center space-y-3"><div class="text-4xl">⏳</div><h2 class="font-extrabold text-lg">Đang tải đợt chứng nhận...</h2></div>`;
+      const q = normStr(cl.q || "");
+      const matches = (batch.recipients || []).map((r, i) => ({ ...r, idx: i })).filter(r => !q || normStr(`${r.name} ${r.mssv} ${r.org} ${r.role}`).includes(q));
+      const picked = cl.selIdx !== null && batch.recipients?.[cl.selIdx] ? batch.recipients[cl.selIdx] : null;
+      if (picked) setTimeout(() => { const cv = $("cert-lk-cv"); if (cv) renderCertToCanvas(cv, batch, picked); }, 40);
+
+      return `<div class="card p-5 max-w-2xl mx-auto space-y-4">
+        <div class="text-center border-b pb-3 space-y-1">
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold ${batch.scope==="guest"?"bg-fuchsia-100 text-fuchsia-800":"bg-blue-100 text-blue-800"}">${batch.scope==="guest"?"🎫 CHỨNG NHẬN KHÁCH MỜI / THAM DỰ":"🎓 CHỨNG NHẬN THÀNH VIÊN CLB STEM"}</span>
+          <h2 class="text-lg sm:text-xl font-extrabold text-blue-950">${esc(batch.title)}</h2>
+          <p class="text-xs text-slate-500 font-semibold">Gõ Họ tên hoặc MSSV để tìm và tải giấy chứng nhận của bạn.</p>
+        </div>
+        <input id="cl-q" value="${esc(cl.q||"")}" oninput="S.certLookup.q=this.value;S.certLookup.selIdx=null;render()" placeholder="🔍 Nhập Họ tên hoặc MSSV của bạn (hỗ trợ không dấu)..." class="w-full px-3.5 py-2.5 rounded-xl border-2 border-blue-200 font-bold text-sm" />
+        ${picked ? `<div class="space-y-3">
+          <div class="bg-slate-900 rounded-2xl p-2 flex justify-center"><canvas id="cert-lk-cv" class="max-w-full max-h-[420px] rounded-xl bg-white"></canvas></div>
+          <div class="flex flex-wrap justify-center gap-2">
+            <button onclick="dlOneCertPng('${batch.id}',${cl.selIdx})" class="btn px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-extrabold text-sm">🖼️ Tải ảnh PNG chất lượng cao</button>
+            <button onclick="dlOneCertPdf('${batch.id}',${cl.selIdx})" class="btn px-5 py-2.5 rounded-xl bg-rose-600 text-white font-extrabold text-sm">📄 Tải file PDF</button>
+          </div>
+        </div>` : `<div class="max-h-72 overflow-y-auto c-scroll space-y-1.5">${matches.length ? matches.slice(0, 40).map(r => `<div class="flex justify-between items-center gap-2 p-2.5 rounded-xl border bg-white hover:bg-blue-50">
+          <div><div class="font-extrabold text-sm">${esc(r.name)}</div><div class="text-[11px] text-slate-500 font-semibold">${esc([r.role, r.org, r.mssv].filter(Boolean).join(" • "))}</div></div>
+          <button onclick="S.certLookup.selIdx=${r.idx};render()" class="btn px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold text-xs">🏅 Xem & Tải</button>
+        </div>`).join("") : `<div class="p-6 text-center text-xs font-bold text-slate-400">Không tìm thấy tên trong danh sách cấp chứng nhận đợt này.</div>`}</div>`}
+      </div>`;
+    }
+    window.dlOneCertPdf = async (cid, idx) => {
+      if (!window.jspdf?.jsPDF) return toast("Thiếu jsPDF!", "error");
+      const cur = S.certs.find(c => c.id === cid), rec = cur?.recipients?.[idx]; if (!rec) return;
+      const cv = document.createElement("canvas"); await renderCertToCanvas(cv, cur, rec);
+      const { jsPDF } = window.jspdf, pdf = new jsPDF("l", "mm", "a4");
+      pdf.addImage(cv.toDataURL("image/jpeg", 0.94), "JPEG", 0, 0, 297, 210);
+      pdf.save(`GCN_${normKey(rec.name)}.pdf`);
+    };
+
+    // =========================================================================
+    // 14. TAB: HÒM GÓP Ý ẨN DANH (100% ẨN DANH — CHỈ BAN CHỦ NHIỆM ĐỌC ĐƯỢC)
+    // =========================================================================
+    const FB_CATS = ["Điều hành CLB", "Họp & Điểm danh", "Phân công nhiệm vụ", "Sự kiện / Workshop", "Ban chuyên môn", "Ý tưởng STEM mới", "Khác"];
+    const FB_MOODS = {
+      idea: ["💡 Đề xuất ý tưởng", "bg-sky-100 text-sky-800"],
+      issue: ["⚠️ Phản ánh / Cần cải thiện", "bg-amber-100 text-amber-900"],
+      praise: ["💚 Khen ngợi / Động viên", "bg-emerald-100 text-emerald-800"]
+    };
+    const FB_ST = {
+      new: ["🆕 Mới gửi", "bg-rose-100 text-rose-700"],
+      read: ["👁️ Đã tiếp nhận", "bg-sky-100 text-sky-800"],
+      resolved: ["✅ Đã xử lý", "bg-emerald-100 text-emerald-800"]
+    };
+
+    function renderFeedbackTab() {
+      const resolvedCnt = S.feedback.filter(f => f.status === "resolved").length;
+      const totalCnt = S.feedback.length;
+      const q = normStr(S.fbSearch || "");
+      const inbox = isBCN() ? [...S.feedback]
+        .filter(f => S.fbFilterStatus === "ALL" || f.status === S.fbFilterStatus)
+        .filter(f => S.fbFilterCat === "ALL" || f.category === S.fbFilterCat)
+        .filter(f => !q || normStr(`${f.content} ${f.category} ${f.targetDept} ${f.bcnNote}`).includes(q))
+        .sort((a,b) => (b.createdAt||0) - (a.createdAt||0)) : [];
+
+      return `<div class="grid lg:grid-cols-12 gap-4 items-start">
+        <!-- FORM GỬI GÓP Ý ẨN DANH (CÔNG KHAI CHO MỌI THÀNH VIÊN) -->
+        <div class="lg:col-span-5 card p-5 space-y-3.5 border-indigo-200">
+          <div>
+            <span class="px-2.5 py-0.5 rounded-full bg-slate-900 text-cyan-300 text-[10px] font-mono-tech font-extrabold">🕵️ 100% ANONYMOUS</span>
+            <h2 class="text-lg font-extrabold text-blue-950 mt-1">📮 Hòm Góp ý Ẩn danh CLB STEM</h2>
+            <p class="text-xs text-slate-600 font-semibold mt-0.5">Hệ thống <b>không thu thập họ tên, tài khoản hay mã thiết bị</b>. Tin nhắn được gửi trực tiếp và chỉ riêng <b>Ban Chủ nhiệm</b> mới có quyền đọc.</p>
+          </div>
+          <form onsubmit="submitAnonFeedback(event)" class="space-y-3">
+            <div class="grid grid-cols-3 gap-1.5">
+              ${Object.entries(FB_MOODS).map(([k,[l]],i)=>`<label class="cursor-pointer"><input type="radio" name="fb-m" value="${k}" ${i===0?"checked":""} class="peer hidden" /><div class="p-2 rounded-xl border-2 border-slate-200 peer-checked:border-blue-600 peer-checked:bg-blue-50 text-center text-[11px] font-extrabold text-slate-700">${l}</div></label>`).join("")}
+            </div>
+            <div class="grid sm:grid-cols-2 gap-2">
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Chủ đề</label><select id="fb-cat" class="w-full px-3 py-2 rounded-xl border font-bold text-xs bg-white">${FB_CATS.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Liên quan đến Ban</label><select id="fb-dp" class="w-full px-3 py-2 rounded-xl border font-bold text-xs bg-white"><option value="Chung CLB">Chung toàn CLB</option>${getAllDepts().map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join("")}</select></div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Nội dung góp ý / phản ánh (ẩn danh hoàn toàn) *</label>
+              <textarea id="fb-txt" required minlength="5" rows="5" placeholder="Bạn cứ thoải mái chia sẻ thẳng thắn những điều chưa hợp lý hoặc ý tưởng giúp CLB STEM tốt hơn..." class="w-full p-3 rounded-xl border-2 border-blue-200 text-sm"></textarea>
+            </div>
+            <button id="fb-btn" class="btn w-full py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold text-sm">🚀 Gửi góp ý ẩn danh</button>
+          </form>
+        </div>
+
+        <!-- HỘP THƯ BCN (CHỈ BCN XEM ĐƯỢC) -->
+        <div class="lg:col-span-7 card p-5 space-y-3.5">
+          ${isBCN() ? `
+            <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-3">
+              <div>
+                <h3 class="font-extrabold text-blue-950 text-base">👑 Hộp thư tiếp nhận (Chỉ Ban Chủ nhiệm thấy)</h3>
+                <div class="text-xs text-slate-500 font-semibold">Tổng: <b>${totalCnt}</b> góp ý • Mới: <b class="text-rose-600">${S.feedback.filter(f=>f.status==="new").length}</b> • Đã xử lý: <b class="text-emerald-700">${resolvedCnt}</b></div>
+              </div>
+              <button onclick="expFeedbackExcel()" class="btn px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-xs">📊 Xuất Excel</button>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <input value="${esc(S.fbSearch)}" oninput="S.fbSearch=this.value;render()" placeholder="🔍 Tìm nội dung góp ý..." class="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl border border-blue-200 text-xs font-bold" />
+              <select onchange="S.fbFilterStatus=this.value;render()" class="px-2.5 py-1.5 rounded-xl border border-blue-200 text-xs font-bold bg-white">
+                <option value="ALL">Mọi trạng thái</option>
+                ${Object.entries(FB_ST).map(([k,[l]])=>`<option value="${k}" ${S.fbFilterStatus===k?"selected":""}>${l}</option>`).join("")}
+              </select>
+              <select onchange="S.fbFilterCat=this.value;render()" class="px-2.5 py-1.5 rounded-xl border border-blue-200 text-xs font-bold bg-white">
+                <option value="ALL">Mọi chủ đề</option>
+                ${FB_CATS.map(c=>`<option value="${esc(c)}" ${S.fbFilterCat===c?"selected":""}>${esc(c)}</option>`).join("")}
+              </select>
+            </div>
+            ${inbox.length ? `<div class="space-y-2.5 max-h-[62vh] overflow-y-auto c-scroll pr-1">${inbox.map(f => {
+              const [ml, mc] = FB_MOODS[f.mood] || FB_MOODS.idea;
+              const [sl, sc] = FB_ST[f.status] || FB_ST.new;
+              return `<div class="p-3.5 rounded-2xl border ${f.status==="new"?"bg-amber-50/40 border-amber-200":"bg-slate-50 border-slate-200"} space-y-2">
+                <div class="flex flex-wrap justify-between items-center gap-1.5">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${mc}">${ml}</span>
+                    <span class="px-2 py-0.5 rounded-lg bg-white border text-[10px] font-bold text-slate-700">${esc(f.category||"Khác")}</span>
+                    ${f.targetDept?`<span class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-800 text-[10px] font-bold">🏷️ ${esc(f.targetDept)}</span>`:""}
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${sc}">${sl}</span>
+                  </div>
+                  <span class="text-[10px] text-slate-400 font-bold">🕵️ Ẩn danh • ${fmtT(f.createdAt)}</span>
+                </div>
+                <div class="text-sm text-slate-800 whitespace-pre-wrap bg-white p-3 rounded-xl border">${esc(f.content)}</div>
+                ${f.bcnNote?`<div class="text-xs bg-indigo-50 text-indigo-900 p-2 rounded-lg border border-indigo-200"><b>📌 Ghi chú nội bộ BCN:</b> ${esc(f.bcnNote)}</div>`:""}
+                <div class="flex flex-wrap gap-1.5 pt-1">
+                  ${f.status==="new"?`<button onclick="updFeedbackSt('${f.id}','read')" class="btn px-2.5 py-1 rounded-lg bg-sky-600 text-white font-bold text-xs">👁️ Đã đọc</button>`:""}
+                  ${f.status!=="resolved"?`<button onclick="updFeedbackSt('${f.id}','resolved')" class="btn px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-xs">✅ Đánh dấu đã xử lý</button>`:""}
+                  <button onclick="addFeedbackNote('${f.id}')" class="btn px-2.5 py-1 rounded-lg bg-white border text-slate-700 font-bold text-xs">📝 Ghi chú hướng xử lý</button>
+                  <button onclick="delFeedback('${f.id}')" class="ml-auto px-2 py-1 rounded-lg bg-rose-50 text-rose-600 font-bold text-xs">🗑️</button>
+                </div>
+              </div>`;
+            }).join("")}</div>` : `<div class="p-8 text-center text-xs font-bold text-slate-400 bg-slate-50 rounded-xl border border-dashed">Hộp thư góp ý chưa có nội dung nào khớp bộ lọc.</div>`}
+          ` : `<div class="py-10 px-4 text-center space-y-3">
+            <div class="w-16 h-16 rounded-3xl bg-slate-900 text-cyan-300 flex items-center justify-center text-3xl mx-auto shadow-lg">🔐</div>
+            <h3 class="text-lg font-extrabold text-blue-950">Khu vực Bảo mật của Ban Chủ nhiệm</h3>
+            <p class="text-xs sm:text-sm text-slate-600 max-w-md mx-auto leading-relaxed">Để bảo vệ tuyệt đối sự riêng tư của người góp ý, toàn bộ nội dung trong hòm thư này được khóa riêng — chỉ <b>Ban Chủ nhiệm</b> đăng nhập bằng mã PIN mới có thể xem và xử lý.</p>
+            <div class="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-800">
+              <span>📬 Đã tiếp nhận: ${totalCnt} góp ý</span><span>•</span><span>✅ Đã xử lý: ${resolvedCnt}</span>
+            </div>
+            <div><button onclick="openAdminLogin()" class="btn px-4 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs">👑 Đăng nhập BCN để đọc hộp thư</button></div>
+          </div>`}
+        </div>
+      </div>`;
+    }
+    window.submitAnonFeedback = async e => {
+      e.preventDefault();
+      const content = $("fb-txt").value.trim();
+      if (content.length < 5) return toast("Vui lòng nhập nội dung góp ý rõ hơn một chút (≥ 5 ký tự)!", "warn");
+      const mood = document.querySelector('input[name="fb-m"]:checked')?.value || "idea";
+      const btn = $("fb-btn"); if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang gửi ẩn danh..."; }
+      try {
+        await dbSave("feedback", uid("fb"), {
+          mood, category: $("fb-cat").value, targetDept: $("fb-dp").value,
+          content, status: "new", bcnNote: "", createdAt: Date.now()
+        });
+        $("fb-txt").value = "";
+        toast("💚 Đã gửi góp ý ẩn danh thành công tới Ban Chủ nhiệm!", "success");
+      } finally { if (btn) { btn.disabled = false; btn.textContent = "🚀 Gửi góp ý ẩn danh"; } }
+    };
+    window.updFeedbackSt = async (fid, st) => {
+      if (!isBCN()) return;
+      const f = S.feedback.find(x => x.id === fid); if (!f) return;
+      await dbSave("feedback", fid, { ...f, status: st, updatedAt: Date.now() });
+      toast(st==="resolved"?"Đã đánh dấu xử lý xong!":"Đã đánh dấu đã đọc.", "success");
+    };
+    window.addFeedbackNote = async fid => {
+      if (!isBCN()) return;
+      const f = S.feedback.find(x => x.id === fid); if (!f) return;
+      const note = prompt("Nhập ghi chú hướng xử lý nội bộ của BCN:", f.bcnNote || "");
+      if (note === null) return;
+      await dbSave("feedback", fid, { ...f, bcnNote: note.trim(), status: f.status==="new"?"read":f.status, updatedAt: Date.now() });
+      toast("Đã lưu ghi chú BCN!", "success");
+    };
+    window.delFeedback = async fid => {
+      if (!isBCN()) return;
+      if (await confirmBox("Xóa góp ý?", "Xóa bản ghi góp ý này khỏi hộp thư?")) await dbDel("feedback", fid);
+    };
+    window.expFeedbackExcel = () => {
+      if (!isBCN() || !window.XLSX) return;
+      const rows = [...S.feedback].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).map((f,i)=>({
+        STT: i+1, "Thời gian": fmtT(f.createdAt), "Loại": FB_MOODS[f.mood]?.[0]||"", "Chủ đề": f.category||"", "Ban liên quan": f.targetDept||"", "Nội dung": f.content||"", "Trạng thái": FB_ST[f.status]?.[0]||"", "Ghi chú BCN": f.bcnNote||""
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows), wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "GopYAnDanh");
+      XLSX.writeFile(wb, `GopY_AnDanh_CLB_STEM_${new Date().toISOString().slice(0,10)}.xlsx`);
+    };
+
     window.render = render;
     (async function boot() {
       const qs = new URLSearchParams(location.search);
       const ck = qs.get("checkin"), sid = qs.get("sid"), tok = qs.get("tok"), vt = qs.get("vote");
+      const reg = qs.get("reg"), gcheck = qs.get("gcheck"), gid = qs.get("gid"), cert = qs.get("cert");
       if (ck && sid && tok) {
         S.checkin = { kind: ck, sid, tok: tok.toUpperCase(), search: "", done: null };
         S.view = "checkin";
       } else if (vt) {
         S.voteView = { key: vt.trim().toUpperCase(), selected: new Set(), name: "" };
         S.view = "vote";
+      } else if (reg) {
+        S.guestReg = { code: reg.trim().toUpperCase(), ticketId: null };
+        S.view = "guest_reg";
+      } else if (gcheck && gid) {
+        S.guestReg = { eventId: gcheck, scanGid: gid };
+        S.view = "guest_reg";
+      } else if (cert) {
+        S.certLookup = { code: cert.trim().toUpperCase(), q: "", selIdx: null };
+        S.view = "cert_lookup";
       }
       await initDB();
       render();
       setInterval(() => { if (S.settings.sheetUrl && !document.hidden) syncFromSheet(true); }, 90000);
+      // Tự cập nhật trạng thái đóng/mở cổng xin phép họp mỗi 30 giây khi đang ở tab Họp
+      setInterval(() => { if (S.view === "main" && S.tab === "meetings" && $("app-modal").classList.contains("hidden")) render(); }, 30000);
     })();
   </script>
 </body>
