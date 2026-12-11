@@ -6,8 +6,9 @@
   <title>CLB STEM — Quản Lý Thành Viên, Sự Kiện, Sổ Quỹ & Nhiệm Vụ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Nunito:wght@700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config={theme:{extend:{colors:{"slate": {"50": "#fdf9f8", "100": "#f8f1ef", "200": "#efe5e2", "300": "#ded0cc", "400": "#ac9893", "500": "#826e6a", "600": "#65534f", "700": "#50403d", "800": "#3e302e", "900": "#2f2422", "950": "#201716"}, "blue": {"50": "#fff6f3", "100": "#ffeae4", "200": "#ffd7cd", "300": "#ffb9a9", "400": "#f89481", "500": "#ec7566", "600": "#bd4a43", "700": "#a03c38", "800": "#843432", "900": "#6d2f2d", "950": "#3d1615"}, "indigo": {"50": "#fff6f3", "100": "#ffeae4", "200": "#ffd7cd", "300": "#ffb9a9", "400": "#f89481", "500": "#ec7566", "600": "#bd4a43", "700": "#a03c38", "800": "#843432", "900": "#6d2f2d", "950": "#3d1615"}, "sky": {"50": "#fff6f3", "100": "#ffeae4", "200": "#ffd7cd", "300": "#ffb9a9", "400": "#f89481", "500": "#ec7566", "600": "#bd4a43", "700": "#a03c38", "800": "#843432", "900": "#6d2f2d", "950": "#3d1615"}, "emerald": {"50": "#f0fbf6", "100": "#ddf6e9", "200": "#beecd6", "300": "#92ddbd", "400": "#62c6a0", "500": "#3fab85", "600": "#2b8467", "700": "#276c55", "800": "#235746", "900": "#1e473a", "950": "#112c24"}, "rose": {"50": "#fff4f6", "100": "#ffe8ec", "200": "#fdd3dc", "300": "#fab0c0", "400": "#f3849d", "500": "#e66382", "600": "#bf4465", "700": "#a13754", "800": "#863048", "900": "#702b3f", "950": "#451521"}, "amber": {"50": "#fffaf0", "100": "#fef2da", "200": "#fce4b4", "300": "#f8d184", "400": "#f1b955", "500": "#e19c34", "600": "#a96d1d", "700": "#8b581c", "800": "#71471d", "900": "#5e3c1b", "950": "#381f09"}, "fuchsia": {"50": "#fff6f3", "100": "#ffeae4", "200": "#ffd7cd", "300": "#ffb9a9", "400": "#f89481", "500": "#ec7566", "600": "#bd4a43", "700": "#a03c38", "800": "#843432", "900": "#6d2f2d", "950": "#3d1615"}, "cyan": {"50": "#fff6f3", "100": "#ffeae4", "200": "#ffd7cd", "300": "#ffb9a9", "400": "#f89481", "500": "#ec7566", "600": "#bd4a43", "700": "#a03c38", "800": "#843432", "900": "#6d2f2d", "950": "#3d1615"}, "teal": {"50": "#f0fbf6", "100": "#ddf6e9", "200": "#beecd6", "300": "#92ddbd", "400": "#62c6a0", "500": "#3fab85", "600": "#2b8467", "700": "#276c55", "800": "#235746", "900": "#1e473a", "950": "#112c24"}, "green": {"50": "#f0fbf6", "100": "#ddf6e9", "200": "#beecd6", "300": "#92ddbd", "400": "#62c6a0", "500": "#3fab85", "600": "#2b8467", "700": "#276c55", "800": "#235746", "900": "#1e473a", "950": "#112c24"}, "violet": {"50": "#fff6f3", "100": "#ffeae4", "200": "#ffd7cd", "300": "#ffb9a9", "400": "#f89481", "500": "#ec7566", "600": "#bd4a43", "700": "#a03c38", "800": "#843432", "900": "#6d2f2d", "950": "#3d1615"}, "purple": {"50": "#fff6f3", "100": "#ffeae4", "200": "#ffd7cd", "300": "#ffb9a9", "400": "#f89481", "500": "#ec7566", "600": "#bd4a43", "700": "#a03c38", "800": "#843432", "900": "#6d2f2d", "950": "#3d1615"}, "pink": {"50": "#fff6f3", "100": "#ffeae4", "200": "#ffd7cd", "300": "#ffb9a9", "400": "#f89481", "500": "#ec7566", "600": "#bd4a43", "700": "#a03c38", "800": "#843432", "900": "#6d2f2d", "950": "#3d1615"}, "red": {"50": "#fff4f6", "100": "#ffe8ec", "200": "#fdd3dc", "300": "#fab0c0", "400": "#f3849d", "500": "#e66382", "600": "#bf4465", "700": "#a13754", "800": "#863048", "900": "#702b3f", "950": "#451521"}, "orange": {"50": "#fffaf0", "100": "#fef2da", "200": "#fce4b4", "300": "#f8d184", "400": "#f1b955", "500": "#e19c34", "600": "#a96d1d", "700": "#8b581c", "800": "#71471d", "900": "#5e3c1b", "950": "#381f09"}}}}}</script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
@@ -252,10 +253,48 @@
     .c-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
     .c-scroll::-webkit-scrollbar-track { background: transparent; }
     .c-scroll::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #60a5fa, #818cf8); border-radius: 99px; }
+
+    /* ===== Giao diện pastel v10 ===== */
+    :root, body[data-theme]{--a:#7560cc;--m1:#e4dcff;--m2:#d6efff;--m3:#ffe3ec;--soft:#f0ecff;--stem-a:#927de8;--ring-focus:rgba(146,125,232,.22)}
+    body[data-theme="bio"]{--a:#2b8467;--m1:#d3f3e4;--m2:#d9f0fb;--m3:#fff3d1;--soft:#e6f7ef;--stem-a:#3fab85;--ring-focus:rgba(63,171,133,.22)}
+    body[data-theme="quantum"]{--a:#bf4465;--m1:#ffdfe7;--m2:#ffead7;--m3:#ece3ff;--soft:#ffecf0;--stem-a:#e66382;--ring-focus:rgba(230,99,130,.2)}
+    body{background:#faf9fd;background-image:radial-gradient(at 0 0,var(--m1),transparent 45%),radial-gradient(at 100% 5%,var(--m2),transparent 42%),radial-gradient(at 60% 100%,var(--m3),transparent 45%);background-attachment:fixed}
+    h1,h2,h3,.font-mono-tech,.font-mono-tech *{font-family:'Nunito',sans-serif!important;font-variant-numeric:tabular-nums}
+    .stem-header{background:rgba(255,255,255,.72);border:0;box-shadow:0 1px 0 rgba(92,87,117,.09)}
+    .card,.stem-sidebar,.stem-nav-dock{background:rgba(255,255,255,.82);border:1px solid #fff;border-radius:1.5rem;box-shadow:0 12px 32px -18px rgba(80,65,137,.22)}
+    .card:hover{border-color:#fff;box-shadow:0 16px 36px -18px rgba(80,65,137,.28)}
+    .stem-tab-active{background:var(--soft);color:var(--a);box-shadow:none}
+    .stem-tab-idle{color:#5c5775}.stem-tab-idle:hover{background:#f6f4fb;color:var(--a)}
+    .btn{border-radius:.9rem}.btn:hover{filter:none}
+    :focus-visible{outline:2px solid var(--a);outline-offset:2px}
+    table thead th{text-transform:none;letter-spacing:0;font-size:12px}
+    .stem-hero{background:linear-gradient(120deg,var(--m1),var(--m2) 55%,var(--m3));color:#2a2640;border:1px solid #fff;box-shadow:0 18px 40px -24px rgba(80,65,137,.35)}
+    .stem-hero::before{display:none}
+    .stem-hero-kpi{background:rgba(255,255,255,.68);border-radius:1.25rem;transition:background .2s}.stem-hero-kpi:hover{background:#fff}
+    .stem-quick>button{background:transparent!important;border:0!important;color:#47425f!important;font-weight:600}
+    .stem-quick>button:hover{background:var(--soft)!important}
+    #app-modal-box>div:first-child{background:linear-gradient(110deg,var(--m1),var(--m2))!important;color:#2a2640!important}
+    #app-modal-box>div:first-child button{color:#2a2640;background:#ffffffaa}
+    #pal{border:0;border-radius:1.5rem;padding:10px;width:min(560px,92vw);margin-top:12vh;box-shadow:0 30px 70px -20px #2a264066}
+    #pal::backdrop{background:#36324c55;backdrop-filter:blur(4px)}
+    #pal input{width:100%;padding:12px 14px;border-radius:1rem;background:#f3f1f9;border:2px solid transparent}
+    #pal ul{max-height:46vh;overflow:auto;margin-top:6px}
+    #pal li{padding:10px 14px;border-radius:.9rem;cursor:pointer;font-size:14px;display:flex;justify-content:space-between;gap:8px}
+    #pal li[aria-selected="true"]{background:var(--soft);color:var(--a);font-weight:700}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+    :root, body[data-theme]{--a:#a03c38;--m1:#ffded4;--m2:#ffe9de;--m3:#ffe0e0;--soft:#ffeae4;--stem-a:#ec7566;--ring-focus:rgba(236,117,102,.22)}
+    body{background-color:#fff9f7}
+    .stem-hero,.stem-hero h2,#app-modal-box>div:first-child{color:#3e302e!important}
+    .stem-tab-idle{color:#65534f}.stem-tab-idle:hover{background:#fff6f3}
+    .stem-tab-active{background:#ffd7cd}
+    #pal input{background:#f8f1ef}
+    .c-scroll::-webkit-scrollbar-thumb{background:#ffb9a9}
+    .stem-side{max-height:calc(100vh - 92px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#ffb9a9 transparent}
+    .stem-side>*{flex-shrink:0}
   </style>
 </head>
 <body class="text-slate-800 antialiased selection:bg-blue-600 selection:text-white">
-  <div class="stem-topbar-line sticky top-0 z-50"></div>
+  
   <div id="toast-box" class="fixed top-5 right-4 z-[9999] flex flex-col gap-2 max-w-sm"></div>
 
   <div id="cf-modal" class="hidden fixed inset-0 z-[9998] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
@@ -284,134 +323,24 @@
     <img id="lightbox-img" src="" class="max-w-full max-h-[92vh] rounded-2xl shadow-2xl ring-1 ring-white/20" />
   </div>
 
-  <!-- Họa tiết khoa học STEM chạy dọc 2 rìa màn hình -->
-  <div class="hidden xl:block stem-edge-border-l" aria-hidden="true"></div>
-  <div class="hidden xl:block stem-edge-border-r" aria-hidden="true"></div>
-
-  <aside class="hidden xl:block stem-edge-rail stem-edge-left" aria-hidden="true">
-    <svg class="w-full h-full" viewBox="0 0 240 1000" preserveAspectRatio="xMinYMin slice" fill="none">
-      <!-- Vạch thước tọa độ kỹ thuật bên trái -->
-      <g stroke="currentColor" stroke-opacity="0.22" stroke-width="1">
-        <line x1="16" y1="20" x2="16" y2="980" />
-        <line x1="16" y1="60" x2="28" y2="60" /><line x1="16" y1="110" x2="23" y2="110" />
-        <line x1="16" y1="160" x2="28" y2="160" /><line x1="16" y1="210" x2="23" y2="210" />
-        <line x1="16" y1="260" x2="28" y2="260" /><line x1="16" y1="310" x2="23" y2="310" />
-        <line x1="16" y1="360" x2="28" y2="360" /><line x1="16" y1="410" x2="23" y2="410" />
-        <line x1="16" y1="460" x2="28" y2="460" /><line x1="16" y1="510" x2="23" y2="510" />
-        <line x1="16" y1="560" x2="28" y2="560" /><line x1="16" y1="610" x2="23" y2="610" />
-        <line x1="16" y1="660" x2="28" y2="660" /><line x1="16" y1="710" x2="23" y2="710" />
-        <line x1="16" y1="760" x2="28" y2="760" /><line x1="16" y1="810" x2="23" y2="810" />
-        <line x1="16" y1="860" x2="28" y2="860" /><line x1="16" y1="910" x2="23" y2="910" />
-      </g>
-      <g fill="currentColor" fill-opacity="0.30" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">
-        <text x="32" y="63">01</text><text x="32" y="163">02</text><text x="32" y="263">03</text>
-        <text x="32" y="363">04</text><text x="32" y="463">05</text><text x="32" y="563">06</text>
-        <text x="32" y="663">07</text><text x="32" y="763">08</text><text x="32" y="863">09</text>
-      </g>
-
-      <!-- Mạch điện tử PCB -->
-      <g stroke="currentColor" stroke-opacity="0.22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M54 36 V142 L86 174 V276 L62 300 V435" />
-        <path d="M98 78 V150 L124 176 V240" stroke="var(--edge-accent)" stroke-opacity="0.28" />
-        <path d="M44 520 H82 L106 544 V655 L74 687 V830 L108 864 V950" />
-        <path d="M130 580 V662 L98 694 V768" stroke="var(--edge-accent)" stroke-opacity="0.25" />
-      </g>
-      <!-- Nút vi mạch phát sáng -->
-      <circle class="stem-pulse-dot" cx="54" cy="36" r="4" fill="var(--edge-accent)" />
-      <circle cx="86" cy="174" r="3.5" fill="currentColor" fill-opacity="0.35" />
-      <circle class="stem-pulse-dot" style="animation-delay:1.1s" cx="124" cy="240" r="4" fill="currentColor" />
-      <circle cx="62" cy="435" r="3.5" fill="var(--edge-accent)" fill-opacity="0.55" />
-      <circle class="stem-pulse-dot" style="animation-delay:2s" cx="106" cy="544" r="4" fill="var(--edge-accent)" />
-      <circle cx="74" cy="687" r="3.5" fill="currentColor" fill-opacity="0.35" />
-      <circle class="stem-pulse-dot" style="animation-delay:0.6s" cx="108" cy="864" r="4" fill="currentColor" />
-
-      <!-- Mạng lục giác Hóa học / Graphene -->
-      <g transform="translate(88, 305)" stroke="currentColor" stroke-opacity="0.20" stroke-width="1.5">
-        <polygon points="28,0 56,16 56,48 28,64 0,48 0,16" />
-        <polygon points="84,32 112,48 112,80 84,96 56,80 56,48" stroke="var(--edge-accent)" stroke-opacity="0.26" />
-        <polygon points="28,64 56,80 56,112 28,128 0,112 0,80" />
-        <circle cx="28" cy="32" r="14" stroke-dasharray="4 4" stroke-opacity="0.25" />
-      </g>
-
-      <!-- Chữ dọc công nghệ -->
-      <text x="155" y="195" transform="rotate(90 155 195)" fill="currentColor" fill-opacity="0.14" font-family="JetBrains Mono, monospace" font-size="11" font-weight="800" letter-spacing="6">CLB STEM • LAB GRID</text>
-      <text x="155" y="705" transform="rotate(90 155 705)" fill="var(--edge-accent)" fill-opacity="0.18" font-family="JetBrains Mono, monospace" font-size="11" font-weight="800" letter-spacing="5">SCIENCE • TECH</text>
-    </svg>
-  </aside>
-
-  <aside class="hidden xl:block stem-edge-rail stem-edge-right" aria-hidden="true">
-    <svg class="w-full h-full" viewBox="0 0 240 1000" preserveAspectRatio="xMaxYMin slice" fill="none">
-      <!-- Vạch thước tọa độ đối xứng bên phải -->
-      <g stroke="currentColor" stroke-opacity="0.22" stroke-width="1">
-        <line x1="224" y1="20" x2="224" y2="980" />
-        <line x1="212" y1="60" x2="224" y2="60" /><line x1="217" y1="110" x2="224" y2="110" />
-        <line x1="212" y1="160" x2="224" y2="160" /><line x1="217" y1="210" x2="224" y2="210" />
-        <line x1="212" y1="260" x2="224" y2="260" /><line x1="217" y1="310" x2="224" y2="310" />
-        <line x1="212" y1="360" x2="224" y2="360" /><line x1="217" y1="410" x2="224" y2="410" />
-        <line x1="212" y1="460" x2="224" y2="460" /><line x1="217" y1="510" x2="224" y2="510" />
-        <line x1="212" y1="560" x2="224" y2="560" /><line x1="217" y1="610" x2="224" y2="610" />
-        <line x1="212" y1="660" x2="224" y2="660" /><line x1="217" y1="710" x2="224" y2="710" />
-        <line x1="212" y1="760" x2="224" y2="760" /><line x1="217" y1="810" x2="224" y2="810" />
-        <line x1="212" y1="860" x2="224" y2="860" /><line x1="217" y1="910" x2="224" y2="910" />
-      </g>
-
-      <!-- Chuỗi xoắn kép DNA -->
-      <g stroke-width="1.6" stroke-linecap="round">
-        <path d="M138 40 C192 90, 108 150, 166 205 C216 255, 114 315, 166 370 C216 420, 118 480, 166 535" stroke="currentColor" stroke-opacity="0.24" />
-        <path d="M188 40 C134 90, 214 150, 156 205 C106 255, 208 315, 156 370 C106 420, 204 480, 156 535" stroke="var(--edge-accent)" stroke-opacity="0.28" />
-        <g stroke="currentColor" stroke-opacity="0.16" stroke-width="1.2">
-          <line x1="149" y1="70" x2="177" y2="70" />
-          <line x1="142" y1="120" x2="180" y2="120" />
-          <line x1="145" y1="172" x2="177" y2="172" />
-          <line x1="142" y1="235" x2="182" y2="235" />
-          <line x1="142" y1="286" x2="182" y2="286" />
-          <line x1="145" y1="340" x2="177" y2="340" />
-          <line x1="142" y1="402" x2="182" y2="402" />
-          <line x1="142" y1="454" x2="182" y2="454" />
-          <line x1="146" y1="504" x2="176" y2="504" />
-        </g>
-        <circle class="stem-pulse-dot" cx="166" cy="205" r="3.8" fill="var(--edge-accent)" />
-        <circle class="stem-pulse-dot" style="animation-delay:1.5s" cx="166" cy="370" r="3.8" fill="currentColor" />
-      </g>
-
-      <!-- Quỹ đạo nguyên tử & mạch góc dưới phải -->
-      <g transform="translate(152, 690)" stroke="currentColor" stroke-opacity="0.20" stroke-width="1.4">
-        <circle cx="0" cy="0" r="56" stroke-dasharray="5 5" />
-        <ellipse cx="0" cy="0" rx="64" ry="22" transform="rotate(35)" stroke="var(--edge-accent)" stroke-opacity="0.28" />
-        <ellipse cx="0" cy="0" rx="64" ry="22" transform="rotate(-35)" />
-        <circle class="stem-pulse-dot" style="animation-delay:0.9s" cx="0" cy="0" r="5" fill="var(--edge-accent)" />
-      </g>
-
-      <!-- Ký hiệu Toán - Lý - Hóa tinh tế -->
-      <g fill="currentColor" fill-opacity="0.22" font-family="JetBrains Mono, monospace" font-weight="700">
-        <text x="92" y="135" font-size="14">∑ f(x)</text>
-        <text x="86" y="310" font-size="13" fill="var(--edge-accent)" fill-opacity="0.26">E = mc²</text>
-        <text x="102" y="590" font-size="15">π • Δ • λ</text>
-        <text x="94" y="830" font-size="13">F = m·a</text>
-        <text x="128" y="905" font-size="13" fill="var(--edge-accent)" fill-opacity="0.26">H₂O • CO₂</text>
-      </g>
-    </svg>
-  </aside>
-
-  <header class="stem-header sticky top-[3.5px] z-40">
+  <header class="stem-header sticky top-0 z-40">
     <div id="hdr-inner" class="max-w-[1580px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 transition-all">
       <div class="flex items-center gap-3 cursor-pointer" onclick="S.view==='main'&&setTab('members')">
         <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-cyan-500 text-white flex items-center justify-center shadow-lg shadow-blue-600/25 shrink-0 ring-2 ring-white">
           <svg viewBox="0 0 48 48" class="w-7 h-7" fill="none">
-            <g class="atom-orbit" stroke="currentColor" stroke-width="2.1" stroke-opacity="0.9">
+            <g class="" stroke="currentColor" stroke-width="2.1" stroke-opacity="0.9">
               <ellipse cx="24" cy="24" rx="17" ry="7.2" transform="rotate(0 24 24)" />
               <ellipse cx="24" cy="24" rx="17" ry="7.2" transform="rotate(60 24 24)" />
               <ellipse cx="24" cy="24" rx="17" ry="7.2" transform="rotate(120 24 24)" />
             </g>
-            <circle cx="24" cy="24" r="3.6" fill="#67e8f9" />
+            <circle cx="24" cy="24" r="3.6" fill="#ffe0d6" />
             <circle cx="39" cy="24" r="2" fill="#ffffff" />
-            <circle cx="16.5" cy="11" r="2" fill="#a7f3d0" />
+            <circle cx="16.5" cy="11" r="2" fill="#ffd7cd" />
           </svg>
         </div>
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight leading-tight">CLB STEM <span class="hidden sm:inline font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-cyan-600">Command Center</span></h1>
-            <span class="hidden md:inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-900 text-cyan-300 font-mono-tech text-[10px] font-bold">v9.0</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold mt-0.5">
             <span id="cloud-st" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Đang kết nối...</span>
@@ -421,6 +350,7 @@
           </div>
         </div>
       </div>
+      <button onclick="openPal()" class="btn ml-auto px-3 py-2 bg-slate-100 text-slate-500 text-xs font-semibold">Tìm nhanh <kbd class="hidden sm:inline ml-3">Ctrl K</kbd></button>
       <div id="hdr-act" class="flex flex-wrap items-center gap-1.5"></div>
     </div>
   </header>
@@ -496,11 +426,11 @@
       certScope: "guest", certPreviewIdx: 0, certActiveField: "name", guestSearch: "", guestFilterStatus: "ALL",
       fbFilterStatus: "ALL", fbFilterCat: "ALL", fbSearch: "",
       intRows: [], intLoading: false, intError: "", intSubTab: "pending", intSearch: "", intFilterDept: "ALL", intBusyKey: "",
-      theme: localStorage.getItem("clb_stem_theme") || "cyber",
+      theme: "cyber",
       heroFold: localStorage.getItem("clb_stem_hero_fold") === "1",
       connectFold: localStorage.getItem("clb_stem_connect_fold") === "1",
       fbEmbedOn: false,
-      layoutMode: localStorage.getItem("clb_stem_layout") || "sidebar",
+      layoutMode: "sidebar",
       pollOptsBuf: [], logFilterCat: "ALL", logSearch: "",
       pk: { selected: new Set(), busyMap: {}, search: "", dept: "ALL", onlyFree: false, onlyZero: false, sortFair: true }
     };
@@ -1222,84 +1152,70 @@
       const pendFin = S.finance.filter(f => f.status === "pending").length;
 
       const themeDots = [
-        ["cyber", "bg-blue-500", "Cyber Lab (Xanh công nghệ)"],
-        ["bio", "bg-emerald-500", "Bio STEM (Xanh sinh học)"],
-        ["quantum", "bg-violet-500", "Quantum (Tím lượng tử)"]
-      ].map(([id, bg, title]) => `<button onclick="setStemTheme('${id}')" title="${title}" class="w-5 h-5 rounded-full ${bg} transition-transform hover:scale-110 ${S.theme===id?"ring-2 ring-white ring-offset-2 ring-offset-slate-900 scale-110":"opacity-70 hover:opacity-100"}"></button>`).join("");
+        ["cyber", "bg-indigo-300", "Oải hương"],
+        ["bio", "bg-emerald-300", "Bạc hà"],
+        ["quantum", "bg-rose-300", "Hồng đào"]
+      ].map(([id, bg, title]) => `<button onclick="setStemTheme('${id}')" title="${title}" class="w-5 h-5 rounded-full ${bg} transition-transform hover:scale-110 ${S.theme===id?"ring-2 ring-slate-500 ring-offset-2 ring-offset-white scale-110":"opacity-70 hover:opacity-100"}"></button>`).join("");
 
       const liveChips = [
-        liveQrMeet ? `<button onclick="S.selMeetingId='${liveQrMeet.id}';setTab('meetings')" class="px-2.5 py-1 rounded-full bg-teal-400/20 border border-teal-300/40 text-teal-200 text-[11px] font-bold flex items-center gap-1.5 hover:bg-teal-400/30"><span class="w-2 h-2 rounded-full bg-teal-300 animate-ping"></span>QR Họp đang mở: ${esc(liveQrMeet.title)}</button>` : "",
-        liveQrAct ? `<button onclick="S.selActivityId='${liveQrAct.id}';setTab('activities')" class="px-2.5 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 text-[11px] font-bold flex items-center gap-1.5 hover:bg-emerald-400/30"><span class="w-2 h-2 rounded-full bg-emerald-300 animate-ping"></span>QR Hoạt động mở: ${esc(liveQrAct.title)}</button>` : "",
-        livePolls.length ? `<button onclick="setTab('polls')" class="px-2.5 py-1 rounded-full bg-fuchsia-400/20 border border-fuchsia-300/40 text-fuchsia-200 text-[11px] font-bold flex items-center gap-1.5 hover:bg-fuchsia-400/30"><span class="w-2 h-2 rounded-full bg-fuchsia-300 animate-pulse"></span>${livePolls.length} Bình chọn QR đang mở</button>` : ""
+        liveQrMeet ? `<button onclick="S.selMeetingId='${liveQrMeet.id}';setTab('meetings')" class="px-2.5 py-1 rounded-full bg-teal-100 border border-teal-200 text-teal-800 text-[11px] font-bold flex items-center gap-1.5 hover:bg-teal-400/30"><span class="w-2 h-2 rounded-full bg-teal-300 animate-ping"></span>QR Họp đang mở: ${esc(liveQrMeet.title)}</button>` : "",
+        liveQrAct ? `<button onclick="S.selActivityId='${liveQrAct.id}';setTab('activities')" class="px-2.5 py-1 rounded-full bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold flex items-center gap-1.5 hover:bg-emerald-400/30"><span class="w-2 h-2 rounded-full bg-emerald-300 animate-ping"></span>QR Hoạt động mở: ${esc(liveQrAct.title)}</button>` : "",
+        livePolls.length ? `<button onclick="setTab('polls')" class="px-2.5 py-1 rounded-full bg-fuchsia-100 border border-fuchsia-200 text-fuchsia-800 text-[11px] font-bold flex items-center gap-1.5 hover:bg-fuchsia-400/30"><span class="w-2 h-2 rounded-full bg-fuchsia-300 animate-pulse"></span>${livePolls.length} Bình chọn QR đang mở</button>` : ""
       ].filter(Boolean).join("");
 
-      return `<section class="stem-hero rounded-3xl text-white p-4 sm:p-5 mb-4">
-        <svg class="absolute -right-10 -top-10 w-64 h-64 text-cyan-300/10 pointer-events-none" viewBox="0 0 200 200" fill="none">
-          <circle cx="100" cy="100" r="82" stroke="currentColor" stroke-width="1.2" stroke-dasharray="6 6" />
-          <ellipse cx="100" cy="100" rx="88" ry="34" stroke="currentColor" stroke-width="1.2" transform="rotate(28 100 100)" />
-          <ellipse cx="100" cy="100" rx="88" ry="34" stroke="currentColor" stroke-width="1.2" transform="rotate(-32 100 100)" />
-          <circle cx="100" cy="100" r="9" fill="currentColor" />
-        </svg>
-
-        <div class="relative z-10 space-y-3.5">
-          <div class="flex flex-wrap items-center justify-between gap-2.5">
+      const h = new Date().getHours();
+      const hello = h < 11 ? "Chào buổi sáng" : h < 14 ? "Chào buổi trưa" : h < 18 ? "Chào buổi chiều" : "Chào buổi tối";
+      const todo = isAnyMgr() ? [
+        [pendProofs, "minh chứng chờ duyệt", "proofs"],
+        [pendFin, "phiếu quỹ chờ duyệt", "finance"],
+        [S.leaves.filter(l => l.status === "pending").length, "đơn xin phép", "meetings"],
+        [S.intRows.length, "ứng viên chờ phỏng vấn", "interviews"]
+      ].filter(x => x[0]) : [];
+      const pill = "btn px-3 py-1.5 bg-white/70 hover:bg-white text-xs font-bold text-slate-700";
+      return `<section class="stem-hero rounded-[2rem] p-5 sm:p-6 mb-5 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="px-2 py-0.5 rounded-md bg-cyan-400/15 border border-cyan-300/30 text-cyan-200 font-mono-tech text-[10px] font-bold tracking-wider uppercase">SCIENCE • TECH • ENGINEERING • MATH</span>
-                ${isBCN()?`<span class="px-2 py-0.5 rounded-md bg-indigo-400/25 border border-indigo-300/40 text-indigo-100 text-[10px] font-extrabold">👑 Chế độ Ban Chủ nhiệm</span>`:isHead()?`<span class="px-2 py-0.5 rounded-md bg-teal-400/25 border border-teal-300/40 text-teal-100 text-[10px] font-extrabold">🏷️ Quản lý ${esc(curDept())}</span>`:""}
-              </div>
-              <h2 class="text-lg sm:text-xl font-extrabold tracking-tight mt-1">Bảng điều hành trực quan <span class="text-cyan-300">CLB STEM</span></h2>
+              <h2 class="text-2xl sm:text-3xl font-black">${hello} 👋</h2>
+              <p class="text-sm text-slate-600 mt-1">${!isAnyMgr() ? "Hôm nay CLB STEM có gì mới?" : todo.length ? "Có vài việc đang đợi bạn:" : "Mọi việc đã xử lý xong. Tuyệt vời!"}</p>
             </div>
-
             <div class="flex flex-wrap items-center gap-2">
-              <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/15" title="Đổi tông màu giao diện">
-                <span class="text-[10px] font-bold text-slate-300 hidden sm:inline">Tông màu:</span>
-                ${themeDots}
-              </div>
-              <button onclick="openGuestQrShowcaseModal()" class="btn px-2.5 py-1.5 rounded-xl bg-cyan-400/20 hover:bg-cyan-400/30 border border-cyan-300/40 text-xs font-extrabold text-cyan-100" title="Mở màn hình 2 mã QR Fanpage Facebook & Website cho khách mời quét">
-                📱 Fanpage & QR Web
-              </button>
-              <button onclick="togLayoutMode()" class="hidden lg:inline-flex btn px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-cyan-100" title="Chuyển giữa bố cục Sidebar mở rộng và Khung cân giữa lộ viền STEM">
-                ${S.layoutMode === "sidebar" ? "🖼️ Viền STEM" : "📐 Sidebar rộng"}
-              </button>
-              <button onclick="togHeroFold()" class="btn px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-slate-100">
-                ${S.heroFold ? "▼ Mở tổng quan" : "▲ Thu gọn"}
-              </button>
+              
+              <button onclick="openGuestQrShowcaseModal()" class="${pill}">Fanpage & QR web</button>
+              <button onclick="togHeroFold()" class="${pill}">${S.heroFold ? "Mở tổng quan" : "Thu gọn"}</button>
             </div>
           </div>
-
+          ${todo.length ? `<div class="flex flex-wrap gap-2">${todo.map(([n,l,t]) => `<button onclick="setTab('${t}')" class="${pill}"><b class="text-rose-600">${n}</b> ${l}</button>`).join("")}</div>` : ""}
           ${liveChips ? `<div class="flex flex-wrap gap-2">${liveChips}</div>` : ""}
-
           ${!S.heroFold ? `<div class="grid grid-cols-2 lg:grid-cols-5 gap-2.5 pt-0.5">
             <button onclick="setTab('members')" class="stem-hero-kpi rounded-2xl p-3 text-left">
-              <div class="flex items-center justify-between text-[11px] font-bold text-sky-200"><span>Thành viên</span><span>👥</span></div>
+              <div class="flex items-center justify-between text-[11px] font-bold text-sky-700"><span>Thành viên</span><span>👥</span></div>
               <div class="text-xl sm:text-2xl font-extrabold font-mono-tech mt-1">${S.members.length}</div>
-              <div class="text-[11px] text-slate-300 mt-0.5">${deptCnt} Ban hoạt động</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${deptCnt} Ban hoạt động</div>
             </button>
 
             <button onclick="setTab('tasks')" class="stem-hero-kpi rounded-2xl p-3 text-left">
-              <div class="flex items-center justify-between text-[11px] font-bold text-indigo-200"><span>Nhiệm vụ</span><span>📋</span></div>
-              <div class="flex items-baseline gap-1.5 mt-1"><span class="text-xl sm:text-2xl font-extrabold font-mono-tech">${taskActive}</span><span class="text-[11px] text-indigo-200 font-bold">đang chạy</span></div>
-              <div class="w-full h-1.5 rounded-full bg-white/15 mt-1.5 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400" style="width:${taskPct}%"></div></div>
-              <div class="text-[10px] text-slate-300 mt-0.5">Hoàn thành ${taskDone}/${tasksNorm.length} (${taskPct}%)</div>
+              <div class="flex items-center justify-between text-[11px] font-bold text-indigo-700"><span>Nhiệm vụ</span><span>📋</span></div>
+              <div class="flex items-baseline gap-1.5 mt-1"><span class="text-xl sm:text-2xl font-extrabold font-mono-tech">${taskActive}</span><span class="text-[11px] text-indigo-700 font-bold">đang chạy</span></div>
+              <div class="w-full h-1.5 rounded-full bg-white mt-1.5 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400" style="width:${taskPct}%"></div></div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Hoàn thành ${taskDone}/${tasksNorm.length} (${taskPct}%)</div>
             </button>
 
             <button onclick="setTab('events')" class="stem-hero-kpi rounded-2xl p-3 text-left">
-              <div class="flex items-center justify-between text-[11px] font-bold text-fuchsia-200"><span>Sự kiện</span><span>🎪</span></div>
+              <div class="flex items-center justify-between text-[11px] font-bold text-fuchsia-700"><span>Sự kiện</span><span>🎪</span></div>
               <div class="text-xl sm:text-2xl font-extrabold font-mono-tech mt-1">${S.events.length}</div>
-              <div class="text-[11px] text-slate-300 mt-0.5">${evUpcoming} đang chuẩn bị / chạy</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${evUpcoming} đang chuẩn bị / chạy</div>
             </button>
 
             <button onclick="setTab('finance')" class="stem-hero-kpi rounded-2xl p-3 text-left">
-              <div class="flex items-center justify-between text-[11px] font-bold text-emerald-200"><span>Tồn quỹ CLB</span><span>💰</span></div>
-              <div class="text-base sm:text-xl font-extrabold font-mono-tech text-emerald-300 mt-1 truncate">${fmtMoney(balance)}</div>
-              <div class="text-[11px] text-slate-300 mt-0.5">${pendFin ? `⏳ ${pendFin} phiếu chờ duyệt` : `${S.finance.length} giao dịch`}</div>
+              <div class="flex items-center justify-between text-[11px] font-bold text-emerald-700"><span>Tồn quỹ CLB</span><span>💰</span></div>
+              <div class="text-base sm:text-xl font-extrabold font-mono-tech text-emerald-700 mt-1 truncate">${fmtMoney(balance)}</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${pendFin ? `⏳ ${pendFin} phiếu chờ duyệt` : `${S.finance.length} giao dịch`}</div>
             </button>
 
             <button onclick="setTab(S.polls.some(p=>p.active)?'polls':'proofs')" class="stem-hero-kpi rounded-2xl p-3 text-left col-span-2 lg:col-span-1">
-              <div class="flex items-center justify-between text-[11px] font-bold text-amber-200"><span>Tương tác & Duyệt</span><span>⚡</span></div>
-              <div class="text-xl sm:text-2xl font-extrabold font-mono-tech mt-1">${livePolls.length + (liveQrMeet?1:0) + (liveQrAct?1:0)} <span class="text-xs font-sans font-bold text-cyan-200">QR mở</span></div>
-              <div class="text-[11px] text-slate-300 mt-0.5">${pendProofs ? `📸 ${pendProofs} minh chứng chờ` : `📸 ${S.proofs.length} minh chứng`}</div>
+              <div class="flex items-center justify-between text-[11px] font-bold text-amber-700"><span>Tương tác & Duyệt</span><span>⚡</span></div>
+              <div class="text-xl sm:text-2xl font-extrabold font-mono-tech mt-1">${livePolls.length + (liveQrMeet?1:0) + (liveQrAct?1:0)} <span class="text-xs font-sans font-bold text-cyan-700">QR mở</span></div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${pendProofs ? `📸 ${pendProofs} minh chứng chờ` : `📸 ${S.proofs.length} minh chứng`}</div>
             </button>
           </div>` : ""}
         </div>
@@ -1373,31 +1289,39 @@
         : S.tab==="feedback" ? renderFeedbackTab()
         : renderFinanceTab();
 
+      const ICONS = {"members": "<circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M2 21c0-8 14-8 14 0M17 5a4 4 0 010 7M22 20c0-3-2-5-4-5\"/>", "interviews": "<rect x=\"9\" y=\"3\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5 11a7 7 0 0014 0M12 18v3\"/>", "meetings": "<path d=\"M4 5h16v11H9l-5 4z\"/>", "activities": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/>", "proofs": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"15\" rx=\"3\"/><path d=\"M3 17l5-5 5 5 3-3 5 5\"/>", "tasks": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"4\"/><path d=\"M8 12l3 3 5-6\"/>", "events": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"3\"/><path d=\"M3 10h18M8 3v4M16 3v4\"/>", "certs": "<circle cx=\"12\" cy=\"9\" r=\"6\"/><path d=\"M8.5 14L7 22l5-3 5 3-1.5-8\"/>", "polls": "<path d=\"M5 20v-8M12 20V4M19 20v-5\"/>", "finance": "<rect x=\"3\" y=\"6\" width=\"18\" height=\"14\" rx=\"3\"/><path d=\"M3 10h18M16 15h2\"/>", "feedback": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"3\"/><path d=\"M4 7l8 6 8-6\"/>"};
+      window.__cmd = [
+        ...tabs.map(t => ({ n: t[2], k: "Mục", run: () => setTab(t[0]) })),
+        ...[["Điểm danh bằng mã QR","openManualCheckinModal"],["Xin phép nghỉ","openLeavePortalModal"],["Bình chọn bằng mã","openManualVoteModal"],["Đăng ký khách mời","openManualGuestRegModal"],["Tra cứu chứng nhận","openManualCertLookupModal"]].map(([n,f]) => ({ n, k: "Thao tác", run: () => window[f]() })),
+        ...S.members.map(m => ({ n: m.name || "", k: "Thành viên", run: () => openMemberProfile(m.id) }))
+      ];
+      const GROUPS = { members: "Con người", meetings: "Hoạt động", tasks: "Công việc", polls: "Quản lý & ý kiến" };
       const buildNavBtns = vertical => tabs.map(([id, ic, label, badge, tone]) => {
         const active = S.tab === id;
         const bCls = active
-          ? "bg-white/20 text-white"
+          ? "bg-white"
           : tone === "live" ? "bg-emerald-100 text-emerald-800"
           : tone === "warn" ? "bg-amber-100 text-amber-900"
           : "bg-slate-100 text-slate-600";
-        return `<button onclick="setTab('${id}')" class="btn ${vertical?"w-full justify-between px-3.5 py-2.5":"px-3 py-2"} rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 ${active ? "stem-tab-active" : "stem-tab-idle"}">
-          <span class="flex items-center gap-2"><span>${ic}</span><span>${label}</span></span>
+        return `${vertical && GROUPS[id] ? `<div class="px-3 pt-3 pb-1 text-xs font-bold text-slate-400">${GROUPS[id]}</div>` : ""}<button onclick="setTab('${id}')" class="btn ${vertical?"w-full justify-between px-3.5 py-2.5":"px-3 py-2"} rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 ${active ? "stem-tab-active" : "stem-tab-idle"}">
+          <span class="flex items-center gap-2"><svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[id]}</svg><span>${label}</span></span>
           <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono-tech font-extrabold ${bCls}">${badge}</span>
         </button>`;
       }).join("");
 
-      const navDock = `<nav class="stem-nav-dock rounded-2xl p-1.5 mb-5 flex flex-wrap gap-1.5 ${S.layoutMode==="sidebar"?"lg:hidden":""}">${buildNavBtns(false)}</nav>`;
+      const quick = [["Xin phép nghỉ","openLeavePortalModal()"],["Điểm danh QR","openManualCheckinModal()"],["Đăng ký khách","openManualGuestRegModal()"],["Tra cứu chứng nhận","openManualCertLookupModal()"],["Bình chọn","openManualVoteModal()"],["Góp ý ẩn danh","setTab('feedback')"],["Phân công công bằng","openFairnessDashboard()"],...(isAnyMgr()?[["Nhật ký","openAuditLogModal()"]]:[])];
+      const navDock = `<nav class="stem-nav-dock rounded-2xl p-1.5 mb-2 flex flex-wrap justify-center gap-1 lg:hidden">${buildNavBtns(false)}</nav>
+        <div class="flex flex-wrap justify-center gap-2 mb-5 lg:hidden">${quick.map(([n,f]) => `<button onclick="${f}" class="btn px-3 py-1.5 bg-white/70 hover:bg-white text-xs font-semibold text-slate-600">${n}</button>`).join("")}</div>`;
 
       if (S.layoutMode === "sidebar") {
         const liveQrCnt = S.meetings.filter(isQrOpen).length + S.activities.filter(isQrOpen).length + openPolls;
-        const sidebarHTML = `<aside class="hidden lg:flex flex-col gap-3 w-60 shrink-0 sticky top-[76px] self-start">
+        const sidebarHTML = `<aside class="hidden lg:flex flex-col gap-3 w-60 shrink-0 sticky top-[76px] self-start stem-side">
           <div class="stem-sidebar rounded-2xl p-2.5 space-y-1">
-            <div class="px-2.5 py-1 text-[10px] font-mono-tech font-extrabold uppercase tracking-wider text-slate-400">Phân hệ điều hành</div>
             ${buildNavBtns(true)}
           </div>
-          <div class="stem-sidebar rounded-2xl p-3 space-y-2 text-xs">
+          <div class="stem-sidebar stem-quick rounded-2xl p-3 space-y-0.5 text-xs">
             <div class="flex items-center justify-between font-extrabold text-slate-800">
-              <span>⚡ Truy cập nhanh</span>
+              <span>Truy cập nhanh</span>
               ${liveQrCnt ? `<span class="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-mono-tech text-[10px]">${liveQrCnt} LIVE</span>` : ""}
             </div>
             <button onclick="openLeavePortalModal()" class="btn w-full py-2 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 font-bold text-left flex items-center justify-between"><span>📝 Xin phép vắng họp</span><span>→</span></button>
@@ -1411,10 +1335,11 @@
             ${isAnyMgr()?`<button onclick="openAuditLogModal()" class="btn w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-left flex items-center justify-between"><span>📜 Nhật ký (${S.logs.length})</span><span>→</span></button>`:""}
           </div>
         </aside>`;
-        $("app-root").innerHTML = `${renderHeroDashboard()}${navDock}<div class="flex items-start gap-5">${sidebarHTML}<div class="flex-1 min-w-0 space-y-5"><div class="tab-fade">${body}</div>${renderGuestConnectSection("main")}</div></div>`;
+        $("app-root").innerHTML = `${renderHeroDashboard()}${navDock}<div class="flex items-start gap-5">${sidebarHTML}<div class="flex-1 min-w-0 space-y-5"><div class="${S._last===S.tab?"":"tab-fade"}">${body}</div>${renderGuestConnectSection("main")}</div></div>`;
       } else {
-        $("app-root").innerHTML = `${renderHeroDashboard()}${navDock}<div class="space-y-5"><div class="tab-fade">${body}</div>${renderGuestConnectSection("main")}</div>`;
+        $("app-root").innerHTML = `${renderHeroDashboard()}${navDock}<div class="space-y-5"><div class="${S._last===S.tab?"":"tab-fade"}">${body}</div>${renderGuestConnectSection("main")}</div>`;
       }
+      S._last = S.tab;
       if (S.tab === "certs") setTimeout(drawActiveCertCanvas, 40);
       setTimeout(() => drawGuestConnectQRs("main"), 35);
     }
@@ -6020,5 +5945,19 @@
       setInterval(() => { if (S.view === "main" && S.tab === "interviews" && (S.settings.interviewSheetUrl || S.settings.interviewApiUrl) && !document.hidden && $("app-modal").classList.contains("hidden")) loadInterviewSheet(true); }, 60000);
     })();
   </script>
+<dialog id="pal" aria-label="Tìm nhanh"><input placeholder="Tìm thành viên, mục, thao tác…" autocomplete="off"><ul role="listbox"></ul></dialog>
+<script>
+(()=>{const d=document.getElementById('pal'),q=d.querySelector('input'),ul=d.querySelector('ul');let L=[],i=0;
+const norm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase();
+const go=x=>{if(x){d.close();x.run()}};
+function draw(){L=(window.__cmd||[]).filter(c=>norm(c.n).includes(norm(q.value))).slice(0,30);i=Math.max(0,Math.min(i,L.length-1));
+ul.replaceChildren(...L.map((c,n)=>{const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('small');a.textContent=c.n;b.textContent=c.k;li.append(a,b);li.setAttribute('role','option');li.setAttribute('aria-selected',n===i);li.onclick=()=>go(c);return li}));
+if(!L.length)ul.textContent='Không tìm thấy. Thử từ khóa khác.';ul.children[i]?.scrollIntoView({block:'nearest'})}
+window.openPal=()=>{if(!d.open){q.value='';i=0;draw();d.showModal()}};
+q.oninput=()=>{i=0;draw()};
+q.onkeydown=e=>{if(e.key==='ArrowDown'){i++;draw();e.preventDefault()}else if(e.key==='ArrowUp'){i--;draw();e.preventDefault()}else if(e.key==='Enter')go(L[i])};
+d.onclick=e=>{if(e.target===d)d.close()};
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPal()}});})();
+</script>
 </body>
 </html>
