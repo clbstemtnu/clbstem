@@ -411,7 +411,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight leading-tight">CLB STEM <span class="hidden sm:inline font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-cyan-600">Command Center</span></h1>
-            <span class="hidden md:inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-900 text-cyan-300 font-mono-tech text-[10px] font-bold">v8.0</span>
+            <span class="hidden md:inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-900 text-cyan-300 font-mono-tech text-[10px] font-bold">v9.0</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold mt-0.5">
             <span id="cloud-st" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Đang kết nối...</span>
@@ -481,7 +481,9 @@
         deptAttOnly: [],
         cldName: "", cldPreset: "",
         sheetUrl: "", lastSheetSync: null,
-        interviewSheetUrl: "", interviewApiUrl: "", interviewSecret: "STEM2026", interviewFormUrl: "", lastIntSync: null
+        interviewSheetUrl: "", interviewApiUrl: "", interviewSecret: "STEM2026", interviewFormUrl: "", lastIntSync: null,
+        fbPageUrl: "", fbPageName: "CLB STEM — Trường Đại học Tây Nguyên", fbPageDesc: "Theo dõi tin tức sự kiện, Workshop và các dự án khoa học nổi bật của CLB STEM.",
+        publicWebUrl: "", webCardTitle: "Website CLB STEM", webCardDesc: "Quét mã để tìm hiểu CLB, xem dự án trưng bày, bình chọn QR và tra cứu chứng nhận."
       },
       members: [], meetings: [], activities: [], proofs: [], tasks: [], events: [], finance: [], polls: [], logs: [],
       leaves: [], guests: [], certs: [], feedback: [], interviews: [],
@@ -496,6 +498,8 @@
       intRows: [], intLoading: false, intError: "", intSubTab: "pending", intSearch: "", intFilterDept: "ALL", intBusyKey: "",
       theme: localStorage.getItem("clb_stem_theme") || "cyber",
       heroFold: localStorage.getItem("clb_stem_hero_fold") === "1",
+      connectFold: localStorage.getItem("clb_stem_connect_fold") === "1",
+      fbEmbedOn: false,
       layoutMode: localStorage.getItem("clb_stem_layout") || "sidebar",
       pollOptsBuf: [], logFilterCat: "ALL", logSearch: "",
       pk: { selected: new Set(), busyMap: {}, search: "", dept: "ALL", onlyFree: false, onlyZero: false, sortFair: true }
@@ -1090,6 +1094,27 @@
           </div>
         </div>
 
+        <div class="p-4 rounded-xl bg-cyan-50 border border-cyan-200 space-y-2.5">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div class="font-extrabold text-cyan-950 text-sm">🌐 Fanpage Facebook & Mã QR Website (Cho Khách mời tìm hiểu)</div>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${S.settings.fbPageUrl?"bg-emerald-100 text-emerald-800":"bg-amber-100 text-amber-800"}">${S.settings.fbPageUrl?"● Đã gắn Fanpage":"● Chưa gắn FB"}</span>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-2">
+            <input id="cfg-fb-url" value="${esc(S.settings.fbPageUrl||"")}" placeholder="Link Fanpage Facebook (https://facebook.com/...)" class="px-3 py-2 rounded-xl border-2 border-cyan-200 bg-white text-xs font-semibold" />
+            <input id="cfg-fb-name" value="${esc(S.settings.fbPageName||"CLB STEM — Trường Đại học Tây Nguyên")}" placeholder="Tên hiển thị Fanpage" class="px-3 py-2 rounded-xl border bg-white text-xs font-bold" />
+          </div>
+          <input id="cfg-fb-desc" value="${esc(S.settings.fbPageDesc||"")}" placeholder="Mô tả ngắn ô Fanpage Facebook..." class="w-full px-3 py-1.5 rounded-xl border bg-white text-xs" />
+          <div class="grid sm:grid-cols-2 gap-2">
+            <input id="cfg-web-url" value="${esc(S.settings.publicWebUrl||"")}" placeholder="Link Web CLB (để trống = tự lấy link web hiện tại)" class="px-3 py-2 rounded-xl border bg-white text-xs font-semibold" />
+            <input id="cfg-web-title" value="${esc(S.settings.webCardTitle||"Website CLB STEM")}" placeholder="Tiêu đề ô QR Web" class="px-3 py-2 rounded-xl border bg-white text-xs font-bold" />
+          </div>
+          <input id="cfg-web-desc" value="${esc(S.settings.webCardDesc||"")}" placeholder="Mô tả ngắn ô QR Website CLB..." class="w-full px-3 py-1.5 rounded-xl border bg-white text-xs" />
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="saveSocialCfg()" class="btn px-3.5 py-1.5 rounded-xl bg-cyan-600 text-white font-bold text-xs">💾 Lưu Fanpage & QR Web</button>
+            <button type="button" onclick="openGuestQrShowcaseModal()" class="btn px-3.5 py-1.5 rounded-xl bg-slate-900 text-cyan-300 font-bold text-xs">📺 Xem trước màn hình 2 QR</button>
+          </div>
+        </div>
+
         <form onsubmit="savePin(event)" class="space-y-2 p-4 rounded-xl bg-blue-50 border border-blue-200">
           <div class="font-extrabold text-blue-900 text-sm">🔑 Đổi mã PIN Ban Chủ nhiệm</div>
           <div class="grid sm:grid-cols-2 gap-2"><input id="p-old" type="password" required placeholder="PIN BCN hiện tại" class="px-3 py-2 rounded-xl border bg-white text-sm font-bold" /><input id="p-new" type="password" required placeholder="PIN BCN mới" class="px-3 py-2 rounded-xl border bg-white text-sm font-bold" /></div>
@@ -1231,6 +1256,9 @@
                 <span class="text-[10px] font-bold text-slate-300 hidden sm:inline">Tông màu:</span>
                 ${themeDots}
               </div>
+              <button onclick="openGuestQrShowcaseModal()" class="btn px-2.5 py-1.5 rounded-xl bg-cyan-400/20 hover:bg-cyan-400/30 border border-cyan-300/40 text-xs font-extrabold text-cyan-100" title="Mở màn hình 2 mã QR Fanpage Facebook & Website cho khách mời quét">
+                📱 Fanpage & QR Web
+              </button>
               <button onclick="togLayoutMode()" class="hidden lg:inline-flex btn px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-cyan-100" title="Chuyển giữa bố cục Sidebar mở rộng và Khung cân giữa lộ viền STEM">
                 ${S.layoutMode === "sidebar" ? "🖼️ Viền STEM" : "📐 Sidebar rộng"}
               </button>
@@ -1293,12 +1321,14 @@
       }
       if (S.view === "guest_reg") {
         $("hdr-act").innerHTML = `<button onclick="exitGuestRegView()" class="btn px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs shadow-sm">← Về trang chính CLB</button>`;
-        $("app-root").innerHTML = `<div class="tab-fade">${renderGuestRegView()}</div>`;
+        $("app-root").innerHTML = `<div class="tab-fade space-y-5">${renderGuestRegView()}<div class="max-w-3xl mx-auto">${renderGuestConnectSection("guest")}</div></div>`;
+        setTimeout(() => drawGuestConnectQRs("guest"), 50);
         return;
       }
       if (S.view === "cert_lookup") {
         $("hdr-act").innerHTML = `<button onclick="exitCertLookupView()" class="btn px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs shadow-sm">← Về trang chính CLB</button>`;
-        $("app-root").innerHTML = `<div class="tab-fade">${renderCertLookupView()}</div>`;
+        $("app-root").innerHTML = `<div class="tab-fade space-y-5">${renderCertLookupView()}<div class="max-w-3xl mx-auto">${renderGuestConnectSection("cert")}</div></div>`;
+        setTimeout(() => drawGuestConnectQRs("cert"), 50);
         return;
       }
       $("hdr-act").innerHTML = isAnyMgr()
@@ -1375,16 +1405,18 @@
             <button onclick="openManualGuestRegModal()" class="btn w-full py-2 px-3 rounded-xl bg-fuchsia-50 hover:bg-fuchsia-100 text-fuchsia-900 border border-fuchsia-200 font-bold text-left flex items-center justify-between"><span>🎫 Đăng ký / Vé SK</span><span>→</span></button>
             <button onclick="openManualCertLookupModal()" class="btn w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold text-left flex items-center justify-between"><span>🏅 Tra cứu Chứng nhận</span><span>→</span></button>
             <button onclick="openManualVoteModal()" class="btn w-full py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 font-bold text-left flex items-center justify-between"><span>🗳️ Nhập mã Bình chọn</span><span>→</span></button>
+            <button onclick="openGuestQrShowcaseModal()" class="btn w-full py-2 px-3 rounded-xl bg-cyan-50 hover:bg-cyan-100 text-cyan-900 border border-cyan-200 font-bold text-left flex items-center justify-between"><span>🌐 Fanpage FB & QR Web</span><span>→</span></button>
             <button onclick="setTab('feedback')" class="btn w-full py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200 font-bold text-left flex items-center justify-between"><span>📮 Hòm góp ý ẩn danh</span><span>→</span></button>
             <button onclick="openFairnessDashboard()" class="btn w-full py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold text-left flex items-center justify-between"><span>⚖️ Phân bổ đều</span><span>→</span></button>
             ${isAnyMgr()?`<button onclick="openAuditLogModal()" class="btn w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-left flex items-center justify-between"><span>📜 Nhật ký (${S.logs.length})</span><span>→</span></button>`:""}
           </div>
         </aside>`;
-        $("app-root").innerHTML = `${renderHeroDashboard()}${navDock}<div class="flex items-start gap-5">${sidebarHTML}<div class="flex-1 min-w-0 tab-fade">${body}</div></div>`;
+        $("app-root").innerHTML = `${renderHeroDashboard()}${navDock}<div class="flex items-start gap-5">${sidebarHTML}<div class="flex-1 min-w-0 space-y-5"><div class="tab-fade">${body}</div>${renderGuestConnectSection("main")}</div></div>`;
       } else {
-        $("app-root").innerHTML = `${renderHeroDashboard()}${navDock}<div class="tab-fade">${body}</div>`;
+        $("app-root").innerHTML = `${renderHeroDashboard()}${navDock}<div class="space-y-5"><div class="tab-fade">${body}</div>${renderGuestConnectSection("main")}</div>`;
       }
       if (S.tab === "certs") setTimeout(drawActiveCertCanvas, 40);
+      setTimeout(() => drawGuestConnectQRs("main"), 35);
     }
 
     // --- TAB 1: THÀNH VIÊN ---
@@ -5614,6 +5646,349 @@
       })));
       XLSX.utils.book_append_sheet(wb, ws2, "KetQuaPV");
       XLSX.writeFile(wb, `PhongVan_CLB_STEM_${new Date().toISOString().slice(0,10)}.xlsx`);
+    };
+
+    // =========================================================================
+    // 16. CỔNG KẾT NỐI KHÁCH MỜI: Ô FANPAGE FACEBOOK & Ô MÃ QR WEBSITE CLB
+    // =========================================================================
+    function getPublicWebUrl() {
+      const custom = (S.settings.publicWebUrl || "").trim();
+      if (custom) return custom;
+      return location.href.split("?")[0].split("#")[0];
+    }
+
+    function normalizeHttpUrl(u) {
+      const s = String(u || "").trim();
+      if (!s) return "";
+      return /^https?:\/\//i.test(s) ? s : "https://" + s;
+    }
+
+    window.togConnectFold = () => {
+      S.connectFold = !S.connectFold;
+      localStorage.setItem("clb_stem_connect_fold", S.connectFold ? "1" : "0");
+      render();
+    };
+    window.togFbEmbed = () => {
+      S.fbEmbedOn = !S.fbEmbedOn;
+      render();
+    };
+
+    function renderGuestConnectSection(scopeId = "main") {
+      const fbUrl = normalizeHttpUrl(S.settings.fbPageUrl);
+      const fbName = S.settings.fbPageName || "CLB STEM — Trường Đại học Tây Nguyên";
+      const fbDesc = S.settings.fbPageDesc || "Theo dõi tin tức sự kiện, Workshop và các dự án khoa học nổi bật của CLB STEM.";
+      const webUrl = getPublicWebUrl();
+      const webTitle = S.settings.webCardTitle || "Website CLB STEM";
+      const webDesc = S.settings.webCardDesc || "Quét mã để tìm hiểu CLB, xem dự án trưng bày, bình chọn QR và tra cứu chứng nhận.";
+      const isPublicView = scopeId !== "main";
+      const folded = !isPublicView && S.connectFold;
+
+      const fbEmbedIframe = (S.fbEmbedOn && fbUrl) ? `<div class="mt-3 rounded-2xl overflow-hidden border border-blue-200 bg-white">
+        <iframe src="https://www.facebook.com/plugins/page.php?href=${encodeURIComponent(fbUrl)}&tabs=timeline&width=480&height=300&small_header=true&adapt_container_width=true&hide_cover=false&show_facepile=true" width="100%" height="300" style="border:none;overflow:hidden" scrolling="no" frameborder="0" allowfullscreen="true" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"></iframe>
+      </div>` : "";
+
+      return `<section class="card p-4 sm:p-5 border-cyan-200/80 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 ${folded?"":"border-b pb-3"}">
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 font-mono-tech text-[10px] font-extrabold uppercase">KẾT NỐI KHÁCH MỜI</span>
+              <h3 class="text-sm sm:text-base font-extrabold text-blue-950">🌐 Fanpage Facebook & Mã QR Website CLB STEM</h3>
+            </div>
+            <p class="text-[11px] sm:text-xs text-slate-500 font-semibold mt-0.5">Khu vực dành cho khách mời & sinh viên tham dự quét mã truy cập nhanh khi muốn tìm hiểu thêm về CLB.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="openGuestQrShowcaseModal()" class="btn px-3 py-1.5 rounded-xl bg-gradient-to-r from-slate-900 to-blue-950 text-cyan-300 font-extrabold text-xs shadow-sm">📺 Chiếu lớn 2 QR</button>
+            ${isBCN()?`<button onclick="openSocialConfigModal()" class="btn px-3 py-1.5 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 font-bold text-xs">✏️ Sửa link</button>`:""}
+            ${!isPublicView?`<button onclick="togConnectFold()" class="btn px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">${folded?"▼ Mở":"▲ Thu gọn"}</button>`:""}
+          </div>
+        </div>
+
+        ${!folded ? `<div class="grid md:grid-cols-2 gap-4">
+          <!-- Ô 1: FANPAGE FACEBOOK -->
+          <div class="rounded-2xl p-4 bg-gradient-to-br from-blue-50 via-white to-sky-50 border-2 border-blue-200/90 flex flex-col justify-between gap-3">
+            <div class="flex flex-col sm:flex-row items-center sm:items-start gap-4">
+              <div class="shrink-0 flex flex-col items-center">
+                ${fbUrl
+                  ? `<div id="gc-qr-fb-${scopeId}" class="bg-white p-2.5 rounded-2xl border-2 border-blue-200 shadow-sm"></div><span class="text-[10px] font-extrabold text-blue-700 mt-1">Quét QR vào Fanpage</span>`
+                  : `<div class="w-[132px] h-[132px] rounded-2xl bg-blue-100/70 border-2 border-dashed border-blue-300 flex flex-col items-center justify-center text-center p-2 text-blue-700"><svg viewBox="0 0 24 24" class="w-9 h-9 fill-current mb-1"><path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.99 3.66 9.13 8.44 9.88v-6.99H7.9v-2.89h2.54V9.8c0-2.51 1.49-3.89 3.78-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56v1.87h2.78l-.44 2.89h-2.34v6.99C18.34 21.13 22 16.99 22 12z"/></svg><span class="text-[10px] font-extrabold">Chưa gắn link FB</span></div>`}
+              </div>
+              <div class="flex-1 min-w-0 text-center sm:text-left space-y-1.5">
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-extrabold">
+                  <svg viewBox="0 0 24 24" class="w-3.5 h-3.5 fill-current"><path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.99 3.66 9.13 8.44 9.88v-6.99H7.9v-2.89h2.54V9.8c0-2.51 1.49-3.89 3.78-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56v1.87h2.78l-.44 2.89h-2.34v6.99C18.34 21.13 22 16.99 22 12z"/></svg>
+                  FANPAGE FACEBOOK
+                </div>
+                <h4 class="font-extrabold text-base text-blue-950 leading-snug">${esc(fbName)}</h4>
+                <p class="text-xs text-slate-600 font-medium leading-relaxed">${esc(fbDesc)}</p>
+                ${fbUrl ? `<div class="text-[11px] font-mono-tech text-blue-700 truncate" title="${esc(fbUrl)}">${esc(fbUrl.replace(/^https?:\/\/(www\.)?/i,""))}</div>`
+                  : `<div class="text-[11px] text-amber-700 font-bold">Ban Chủ nhiệm bấm <b>✏️ Sửa link</b> để dán đường dẫn Fanpage CLB.</div>`}
+              </div>
+            </div>
+            ${fbEmbedIframe}
+            <div class="flex flex-wrap gap-1.5 pt-2 border-t border-blue-100">
+              ${fbUrl ? `
+                <a href="${esc(fbUrl)}" target="_blank" rel="noopener" class="btn flex-1 text-center py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs">📘 Mở Fanpage Facebook ↗</a>
+                <button onclick="copyText(${JSON.stringify(fbUrl).replace(/"/g,'&quot;')})" class="btn px-3 py-2 rounded-xl bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 font-bold text-xs">📋 Copy</button>
+                <button onclick="dlSingleQrCard('fb')" class="btn px-3 py-2 rounded-xl bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 font-bold text-xs" title="Tải ảnh QR Fanpage để in">⬇️ QR</button>
+                <button onclick="togFbEmbed()" class="btn px-2.5 py-2 rounded-xl bg-white hover:bg-blue-50 text-slate-700 border border-slate-200 font-bold text-xs" title="Nhúng xem trực tiếp bài đăng Fanpage">${S.fbEmbedOn?"🙈 Ẩn bài":"👁️ Xem bài"}</button>
+              ` : (isBCN() ? `<button onclick="openSocialConfigModal()" class="btn w-full py-2 rounded-xl bg-blue-600 text-white font-extrabold text-xs">➕ Gắn link Fanpage Facebook ngay</button>` : `<div class="text-xs text-slate-400 font-bold py-1">Link Fanpage đang được Ban Chủ nhiệm cập nhật.</div>`)}
+            </div>
+          </div>
+
+          <!-- Ô 2: MÃ QR TRUY CẬP WEBSITE CLB STEM -->
+          <div class="rounded-2xl p-4 bg-gradient-to-br from-cyan-50 via-white to-indigo-50 border-2 border-cyan-200/90 flex flex-col justify-between gap-3">
+            <div class="flex flex-col sm:flex-row items-center sm:items-start gap-4">
+              <div class="shrink-0 flex flex-col items-center">
+                <div id="gc-qr-web-${scopeId}" class="bg-white p-2.5 rounded-2xl border-2 border-cyan-200 shadow-sm"></div>
+                <span class="text-[10px] font-extrabold text-cyan-800 mt-1">Quét QR mở Website</span>
+              </div>
+              <div class="flex-1 min-w-0 text-center sm:text-left space-y-1.5">
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-cyan-600 to-indigo-600 text-white text-[10px] font-extrabold">
+                  🌐 QR WEBSITE CLB STEM
+                </div>
+                <h4 class="font-extrabold text-base text-slate-900 leading-snug">${esc(webTitle)}</h4>
+                <p class="text-xs text-slate-600 font-medium leading-relaxed">${esc(webDesc)}</p>
+                <div class="text-[11px] font-mono-tech text-indigo-700 truncate" title="${esc(webUrl)}">${esc(webUrl.replace(/^https?:\/\//i,""))}</div>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-2 border-t border-cyan-100">
+              <button onclick="openGuestQrShowcaseModal()" class="btn flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 text-white font-extrabold text-xs">📺 Phóng to 2 QR (Khách mời)</button>
+              <button onclick="copyText(${JSON.stringify(webUrl).replace(/"/g,'&quot;')})" class="btn px-3 py-2 rounded-xl bg-white hover:bg-cyan-50 text-cyan-900 border border-cyan-200 font-bold text-xs">📋 Copy</button>
+              <button onclick="dlSingleQrCard('web')" class="btn px-3 py-2 rounded-xl bg-white hover:bg-cyan-50 text-cyan-900 border border-cyan-200 font-bold text-xs" title="Tải ảnh QR Website để in">⬇️ QR</button>
+            </div>
+          </div>
+        </div>` : ""}
+      </section>`;
+    }
+
+    function drawGuestConnectQRs(scopeId = "main", size = 122) {
+      if (typeof QRCode === "undefined") return;
+      const fbUrl = normalizeHttpUrl(S.settings.fbPageUrl);
+      const webUrl = getPublicWebUrl();
+      const fbBox = $(`gc-qr-fb-${scopeId}`);
+      if (fbBox && fbUrl) {
+        fbBox.innerHTML = "";
+        new QRCode(fbBox, { text: fbUrl, width: size, height: size, correctLevel: QRCode.CorrectLevel.M });
+      }
+      const webBox = $(`gc-qr-web-${scopeId}`);
+      if (webBox && webUrl) {
+        webBox.innerHTML = "";
+        new QRCode(webBox, { text: webUrl, width: size, height: size, correctLevel: QRCode.CorrectLevel.M });
+      }
+    }
+
+    window.openGuestQrShowcaseModal = () => {
+      const fbUrl = normalizeHttpUrl(S.settings.fbPageUrl);
+      const fbName = S.settings.fbPageName || "CLB STEM — Trường Đại học Tây Nguyên";
+      const fbDesc = S.settings.fbPageDesc || "Theo dõi hoạt động, sự kiện Workshop & dự án của CLB STEM.";
+      const webUrl = getPublicWebUrl();
+      const webTitle = S.settings.webCardTitle || "Website CLB STEM";
+      const webDesc = S.settings.webCardDesc || "Quét mã để tìm hiểu CLB, xem dự án trưng bày & bình chọn trực tiếp.";
+
+      openModal("📺 Cổng Quét Mã QR — Chào mừng Khách mời CLB STEM", `<div class="space-y-4">
+        <div class="grid md:grid-cols-2 gap-4">
+          <!-- Ô 1: QR FANPAGE FACEBOOK LỚN -->
+          <div class="p-5 rounded-3xl bg-gradient-to-b from-blue-50 to-white border-2 border-blue-200 flex flex-col items-center text-center space-y-3">
+            <span class="px-3 py-1 rounded-full bg-blue-600 text-white text-xs font-extrabold tracking-wide">📘 FANPAGE FACEBOOK</span>
+            <h3 class="text-lg font-extrabold text-blue-950">${esc(fbName)}</h3>
+            ${fbUrl
+              ? `<div id="pres-qr-fb" class="bg-white p-3.5 rounded-2xl border-2 border-blue-200 shadow-md"></div>
+                 <div class="text-xs font-mono-tech text-blue-700 break-all max-w-full">${esc(fbUrl.replace(/^https?:\/\/(www\.)?/i,""))}</div>`
+              : `<div class="w-[220px] h-[220px] rounded-2xl bg-blue-100/60 border-2 border-dashed border-blue-300 flex flex-col items-center justify-center p-4 text-blue-800 text-xs font-bold">Chưa gắn link Fanpage Facebook.${isBCN()?"<br/>Bấm nút Cài đặt bên dưới để dán link!":""}</div>`}
+            <p class="text-xs text-slate-600 font-medium">${esc(fbDesc)}</p>
+            <div class="flex flex-wrap justify-center gap-1.5 pt-1 w-full">
+              ${fbUrl ? `<a href="${esc(fbUrl)}" target="_blank" rel="noopener" class="btn px-3.5 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs">📘 Mở Fanpage ↗</a>
+              <button onclick="dlSingleQrCard('fb')" class="btn px-3 py-2 rounded-xl bg-white border border-blue-200 text-blue-800 font-bold text-xs">⬇️ Tải QR PNG</button>` : ""}
+            </div>
+          </div>
+
+          <!-- Ô 2: QR WEBSITE CLB LỚN -->
+          <div class="p-5 rounded-3xl bg-gradient-to-b from-cyan-50 to-white border-2 border-cyan-200 flex flex-col items-center text-center space-y-3">
+            <span class="px-3 py-1 rounded-full bg-gradient-to-r from-cyan-600 to-indigo-600 text-white text-xs font-extrabold tracking-wide">🌐 WEBSITE CLB STEM</span>
+            <h3 class="text-lg font-extrabold text-slate-900">${esc(webTitle)}</h3>
+            <div id="pres-qr-web" class="bg-white p-3.5 rounded-2xl border-2 border-cyan-200 shadow-md"></div>
+            <div class="text-xs font-mono-tech text-indigo-700 break-all max-w-full">${esc(webUrl.replace(/^https?:\/\//i,""))}</div>
+            <p class="text-xs text-slate-600 font-medium">${esc(webDesc)}</p>
+            <div class="flex flex-wrap justify-center gap-1.5 pt-1 w-full">
+              <button onclick="copyText(${JSON.stringify(webUrl).replace(/"/g,'&quot;')})" class="btn px-3.5 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs">📋 Copy link Web</button>
+              <button onclick="dlSingleQrCard('web')" class="btn px-3 py-2 rounded-xl bg-white border border-cyan-200 text-cyan-900 font-bold text-xs">⬇️ Tải QR PNG</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+          <div class="text-xs text-slate-500 font-semibold">💡 Mẹo: Có thể tải <b>Ảnh ghép 2 mã QR</b> khổ A4 ngang để in để bàn đón tiếp hoặc dán ở gian hàng Workshop.</div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="dlDualQrStandeePng()" class="btn px-4 py-2 rounded-xl bg-emerald-600 text-white font-extrabold text-xs">🖨️ Tải ảnh ghép 2 QR (In để bàn)</button>
+            ${isBCN()?`<button onclick="openSocialConfigModal()" class="btn px-3.5 py-2 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 font-bold text-xs">✏️ Chỉnh sửa link</button>`:""}
+          </div>
+        </div>
+      </div>`, "max-w-4xl");
+
+      setTimeout(() => {
+        if (typeof QRCode === "undefined") return;
+        const fBox = $("pres-qr-fb");
+        if (fBox && fbUrl) { fBox.innerHTML = ""; new QRCode(fBox, { text: fbUrl, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M }); }
+        const wBox = $("pres-qr-web");
+        if (wBox && webUrl) { wBox.innerHTML = ""; new QRCode(wBox, { text: webUrl, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M }); }
+      }, 30);
+    };
+
+    window.openSocialConfigModal = () => {
+      if (!isBCN()) return toast("Chỉ Ban Chủ nhiệm mới chỉnh sửa link Fanpage & QR Web!", "warn");
+      openModal("🌐 Cấu hình Ô Fanpage Facebook & Ô QR Website", `<form onsubmit="saveSocialCfg(event)" class="space-y-3 text-xs">
+        <div class="p-3.5 rounded-2xl bg-blue-50 border border-blue-200 space-y-2">
+          <div class="font-extrabold text-blue-950 text-sm">📘 Ô 1: Fanpage Facebook CLB STEM</div>
+          <input id="cfg-fb-url" value="${esc(S.settings.fbPageUrl||"")}" placeholder="Dán link Fanpage Facebook * (VD: https://www.facebook.com/clbstem.ttn)" class="w-full px-3 py-2 rounded-xl border-2 border-blue-200 bg-white font-semibold" />
+          <input id="cfg-fb-name" value="${esc(S.settings.fbPageName||"CLB STEM — Trường Đại học Tây Nguyên")}" placeholder="Tên Fanpage hiển thị" class="w-full px-3 py-2 rounded-xl border bg-white font-bold" />
+          <input id="cfg-fb-desc" value="${esc(S.settings.fbPageDesc||"Theo dõi tin tức sự kiện, Workshop và các dự án khoa học nổi bật của CLB STEM.")}" placeholder="Mô tả ngắn" class="w-full px-3 py-2 rounded-xl border bg-white" />
+        </div>
+        <div class="p-3.5 rounded-2xl bg-cyan-50 border border-cyan-200 space-y-2">
+          <div class="font-extrabold text-cyan-950 text-sm">🌐 Ô 2: Mã QR Website CLB STEM</div>
+          <input id="cfg-web-url" value="${esc(S.settings.publicWebUrl||"")}" placeholder="Để trống = tự động lấy link web hiện tại (${esc(location.href.split('?')[0])})" class="w-full px-3 py-2 rounded-xl border-2 border-cyan-200 bg-white font-semibold" />
+          <input id="cfg-web-title" value="${esc(S.settings.webCardTitle||"Website CLB STEM")}" placeholder="Tiêu đề ô QR Web" class="w-full px-3 py-2 rounded-xl border bg-white font-bold" />
+          <input id="cfg-web-desc" value="${esc(S.settings.webCardDesc||"Quét mã để tìm hiểu CLB, xem dự án trưng bày, bình chọn QR và tra cứu chứng nhận.")}" placeholder="Mô tả ngắn" class="w-full px-3 py-2 rounded-xl border bg-white" />
+        </div>
+        <button class="btn w-full py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 text-white font-extrabold text-sm">💾 Lưu cấu hình & Cập nhật mã QR</button>
+      </form>`, "max-w-xl");
+    };
+
+    window.saveSocialCfg = async e => {
+      if (e) e.preventDefault();
+      if (!isBCN()) return;
+      const next = {
+        ...S.settings,
+        fbPageUrl: ($("cfg-fb-url")?.value || "").trim(),
+        fbPageName: ($("cfg-fb-name")?.value || "").trim() || "CLB STEM — Trường Đại học Tây Nguyên",
+        fbPageDesc: ($("cfg-fb-desc")?.value || "").trim(),
+        publicWebUrl: ($("cfg-web-url")?.value || "").trim(),
+        webCardTitle: ($("cfg-web-title")?.value || "").trim() || "Website CLB STEM",
+        webCardDesc: ($("cfg-web-desc")?.value || "").trim()
+      };
+      await dbSave("settings", "config", next);
+      S.settings = next;
+      logAction("settings", "Cập nhật Fanpage Facebook & QR Web", next.fbPageUrl || "Cập nhật thông tin");
+      toast("✅ Đã lưu Fanpage Facebook & cấu hình QR Website!", "success");
+      closeModal();
+      render();
+    };
+
+    function makeQrDataCanvas(url, size = 360) {
+      return new Promise((res, rej) => {
+        if (typeof QRCode === "undefined") return rej(new Error("Thiếu thư viện QRCode"));
+        const tmp = document.createElement("div");
+        tmp.style.cssText = "position:fixed;left:-9999px;top:-9999px;";
+        document.body.appendChild(tmp);
+        new QRCode(tmp, { text: url, width: size, height: size, correctLevel: QRCode.CorrectLevel.H });
+        setTimeout(() => {
+          const cv = tmp.querySelector("canvas");
+          const img = tmp.querySelector("img");
+          const done = srcEl => { tmp.remove(); res(srcEl); };
+          if (cv) {
+            const copy = document.createElement("canvas");
+            copy.width = cv.width; copy.height = cv.height;
+            copy.getContext("2d").drawImage(cv, 0, 0);
+            done(copy);
+          } else if (img) {
+            const im = new Image();
+            im.onload = () => done(im);
+            im.onerror = () => { tmp.remove(); rej(new Error("Lỗi tạo QR")); };
+            im.src = img.src;
+          } else {
+            tmp.remove(); rej(new Error("Không tạo được mã QR"));
+          }
+        }, 60);
+      });
+    }
+
+    window.dlSingleQrCard = async kind => {
+      const isFb = kind === "fb";
+      const url = isFb ? normalizeHttpUrl(S.settings.fbPageUrl) : getPublicWebUrl();
+      if (!url) return toast("Chưa có đường dẫn để tạo mã QR!", "warn");
+      const title = isFb ? (S.settings.fbPageName || "Fanpage CLB STEM") : (S.settings.webCardTitle || "Website CLB STEM");
+      const badge = isFb ? "FANPAGE FACEBOOK CHÍNH THỨC" : "WEBSITE CLB STEM";
+      const accent = isFb ? "#2563eb" : "#0891b2";
+      try {
+        const qrEl = await makeQrDataCanvas(url, 460);
+        const cv = document.createElement("canvas"); cv.width = 760; cv.height = 960;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = "#f8fafc"; ctx.fillRect(0, 0, 760, 960);
+        ctx.strokeStyle = accent; ctx.lineWidth = 14; ctx.strokeRect(24, 24, 712, 912);
+        ctx.fillStyle = accent; ctx.fillRect(24, 24, 712, 130);
+        ctx.textAlign = "center"; ctx.fillStyle = "#ffffff";
+        ctx.font = "800 26px 'Be Vietnam Pro', sans-serif"; ctx.fillText(badge, 380, 74);
+        ctx.font = "700 22px 'Be Vietnam Pro', sans-serif"; ctx.fillText("QUÉT MÃ QR ĐỂ TRUY CẬP NGAY", 380, 118);
+        ctx.fillStyle = "#0f172a"; ctx.font = "800 32px 'Be Vietnam Pro', sans-serif"; ctx.fillText(title, 380, 215, 660);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(130, 255, 500, 500);
+        ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 3; ctx.strokeRect(130, 255, 500, 500);
+        ctx.drawImage(qrEl, 150, 275, 460, 460);
+        ctx.fillStyle = accent; ctx.font = "700 20px 'JetBrains Mono', monospace";
+        ctx.fillText(url.replace(/^https?:\/\//i, ""), 380, 825, 660);
+        ctx.fillStyle = "#64748b"; ctx.font = "600 18px 'Be Vietnam Pro', sans-serif";
+        ctx.fillText("CLB STEM — Trường Đại học Tây Nguyên", 380, 885);
+        const a = document.createElement("a");
+        a.href = cv.toDataURL("image/png");
+        a.download = isFb ? "QR_Fanpage_CLB_STEM.png" : "QR_Website_CLB_STEM.png";
+        a.click();
+        toast("✅ Đã tải ảnh mã QR!", "success");
+      } catch (e) { toast("Lỗi tạo ảnh QR: " + e.message, "error"); }
+    };
+
+    window.dlDualQrStandeePng = async () => {
+      const fbUrl = normalizeHttpUrl(S.settings.fbPageUrl);
+      const webUrl = getPublicWebUrl();
+      if (!fbUrl && !webUrl) return toast("Chưa có link để tạo ảnh ghép!", "warn");
+      toast("🖨️ Đang tạo ảnh ghép 2 mã QR khổ in A4 ngang...", "info");
+      try {
+        const cv = document.createElement("canvas"); cv.width = 1600; cv.height = 1040;
+        const ctx = cv.getContext("2d");
+        const bg = ctx.createLinearGradient(0, 0, 1600, 1040);
+        bg.addColorStop(0, "#eff6ff"); bg.addColorStop(0.5, "#ffffff"); bg.addColorStop(1, "#ecfeff");
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, 1600, 1040);
+
+        // Header banner
+        const hd = ctx.createLinearGradient(0, 0, 1600, 0);
+        hd.addColorStop(0, "#0f172a"); hd.addColorStop(0.5, "#1d4ed8"); hd.addColorStop(1, "#0891b2");
+        ctx.fillStyle = hd; ctx.fillRect(0, 0, 1600, 170);
+        ctx.textAlign = "center"; ctx.fillStyle = "#67e8f9";
+        ctx.font = "700 22px 'JetBrains Mono', monospace";
+        ctx.fillText("SCIENCE  •  TECHNOLOGY  •  ENGINEERING  •  MATHEMATICS", 800, 56);
+        ctx.fillStyle = "#ffffff"; ctx.font = "800 46px 'Be Vietnam Pro', sans-serif";
+        ctx.fillText("KẾT NỐI & TÌM HIỂU CÂU LẠC BỘ STEM", 800, 118);
+
+        // Helper draw card
+        const drawPanel = async (x, title, badge, url, accent, desc) => {
+          ctx.fillStyle = "#ffffff"; ctx.fillRect(x, 220, 700, 730);
+          ctx.strokeStyle = accent; ctx.lineWidth = 6; ctx.strokeRect(x, 220, 700, 730);
+          ctx.fillStyle = accent; ctx.fillRect(x, 220, 700, 74);
+          ctx.textAlign = "center"; ctx.fillStyle = "#ffffff";
+          ctx.font = "800 26px 'Be Vietnam Pro', sans-serif"; ctx.fillText(badge, x + 350, 266);
+          ctx.fillStyle = "#0f172a"; ctx.font = "800 30px 'Be Vietnam Pro', sans-serif";
+          ctx.fillText(title, x + 350, 342, 640);
+          if (url) {
+            const qr = await makeQrDataCanvas(url, 400);
+            ctx.drawImage(qr, x + 150, 378, 400, 400);
+            ctx.fillStyle = accent; ctx.font = "700 18px 'JetBrains Mono', monospace";
+            ctx.fillText(url.replace(/^https?:\/\/(www\.)?/i, ""), x + 350, 830, 640);
+          } else {
+            ctx.fillStyle = "#94a3b8"; ctx.font = "700 24px 'Be Vietnam Pro', sans-serif";
+            ctx.fillText("(Chưa gắn đường dẫn)", x + 350, 580);
+          }
+          ctx.fillStyle = "#475569"; ctx.font = "600 18px 'Be Vietnam Pro', sans-serif";
+          ctx.fillText(desc || "", x + 350, 890, 640);
+        };
+
+        await drawPanel(70, S.settings.fbPageName || "CLB STEM — ĐH Tây Nguyên", "FANPAGE FACEBOOK CLB", fbUrl, "#2563eb", "Quét mã để theo dõi Fanpage & cập nhật hoạt động mới nhất");
+        await drawPanel(830, S.settings.webCardTitle || "Website CLB STEM", "WEBSITE CHÍNH THỨC CLB", webUrl, "#0891b2", "Quét mã để xem dự án, bình chọn QR & tra cứu chứng nhận");
+
+        ctx.fillStyle = "#64748b"; ctx.font = "700 18px 'Be Vietnam Pro', sans-serif";
+        ctx.fillText("Chào mừng Quý khách mời & Sinh viên đến tham dự cùng CLB STEM!", 800, 1002);
+
+        const a = document.createElement("a");
+        a.href = cv.toDataURL("image/png");
+        a.download = "Standee_2QR_Fanpage_Web_CLB_STEM.png";
+        a.click();
+        toast("✅ Đã tải ảnh ghép 2 mã QR (A4 ngang) sẵn sàng in ấn!", "success");
+      } catch (e) { toast("Lỗi xuất ảnh ghép 2 QR: " + e.message, "error"); }
     };
 
     window.render = render;
