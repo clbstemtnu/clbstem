@@ -381,7 +381,7 @@
     </div></div></div>
   <header class="stem-header sticky top-0 z-40">
     <div id="hdr-inner" class="lp-row">
-      <div class="flex items-center gap-3 cursor-pointer" onclick="S.view==='main'&&setTab('members')">
+      <div class="flex items-center gap-3 cursor-pointer" onclick="S.view==='main'&&setTab('home')">
         <div class="w-11 h-11 rounded-full bg-gradient-to-br from-rose-400 to-amber-300 text-white flex items-center justify-center shrink-0 shadow ring-2 ring-white">
           <svg viewBox="0 0 48 48" class="w-7 h-7" fill="none"><g stroke="currentColor" stroke-width="2.1"><ellipse cx="24" cy="24" rx="17" ry="7.2"/><ellipse cx="24" cy="24" rx="17" ry="7.2" transform="rotate(60 24 24)"/><ellipse cx="24" cy="24" rx="17" ry="7.2" transform="rotate(120 24 24)"/></g><circle cx="24" cy="24" r="3.6" fill="#fff"/></svg>
         </div>
@@ -438,7 +438,7 @@
     }
 
     const S = {
-      cloud: false, db: null, tab: "members", view: "main",
+      cloud: false, db: null, tab: "home", view: "main",
       auth: loadAuthSess(),
       get isAdmin() { return this.auth?.role === "bcn"; },
       settings: {
@@ -1170,7 +1170,7 @@
     window.togHeroFold = () => {
       S.heroFold = !S.heroFold; localStorage.setItem("clb_stem_hero_fold", S.heroFold ? "1" : "0"); render();
     };
-    window.setTab = t => { S.tab = t; render(); };
+    window.setTab = t => { const ch = S.tab !== t; S.tab = t; render(); if (ch) window.scrollTo({ top: 0, behavior: "smooth" }); };
 
     function computeAlerts() {
       const out = [], now = Date.now(), DAY = 864e5, today = new Date(); today.setHours(0,0,0,0);
@@ -1191,8 +1191,9 @@
       S.tasks.map(normTask).filter(t => !isTaskDone(t)).forEach(t => {
         const mt = String(t.deadline || "").match(/(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?/); if (!mt) return;
         let y = mt[3] ? +mt[3] : today.getFullYear(); if (y < 100) y += 2000;
+        if (+mt[2] < 1 || +mt[2] > 12 || +mt[1] < 1 || +mt[1] > 31 || Math.abs(y - today.getFullYear()) > 1) return;
         const d = new Date(y, +mt[2] - 1, +mt[1]), left = Math.round((d - today) / DAY);
-        if (left < 0) add("high", `Nhiệm vụ “${t.title || "Chưa đặt tên"}” quá hạn ${-left} ngày`, `setTab('tasks')`);
+        if (left < 0) add("high", `Nhiệm vụ “${t.title || "Chưa đặt tên"}” quá hạn ${-left} ngày (hạn: ${t.deadline})`, `setTab('tasks')`);
         else if (left <= 2) add("mid", `Nhiệm vụ “${t.title || "Chưa đặt tên"}” ${left === 0 ? "hết hạn hôm nay" : `còn ${left} ngày`}`, `setTab('tasks')`);
       });
       // c) chờ duyệt quá lâu (> 3 ngày)
@@ -1350,6 +1351,7 @@
       const openPolls = S.polls.filter(p => p.active).length;
       const intWaitCnt = S.intRows.length;
       const tabs = [
+        ["home", "🏠", "Tổng quan", "", ""],
         ["members", "👥", "Thành viên", S.members.length, ""],
         ["interviews", "🎙️", "Phỏng vấn TV", intWaitCnt ? `${intWaitCnt} chờ` : S.interviews.filter(x=>x.status==="passed").length, intWaitCnt ? "live" : ""],
         ["meetings", "🤝", "Họp & Xin phép", pendL ? `${pendL} phép` : S.meetings.length, S.meetings.some(isQrOpen) ? "live" : (pendL ? "warn" : "")],
@@ -1362,7 +1364,8 @@
         ["finance", "💰", "Sổ quỹ", pendF ? `${pendF} chờ` : S.finance.length, pendF ? "warn" : ""],
         ["feedback", "📮", "Góp ý ẩn danh", isBCN() && newFb ? `${newFb} mới` : (isBCN() ? S.feedback.length : "Ẩn danh"), isBCN() && newFb ? "warn" : ""]
       ];
-      const body = S.tab==="members" ? renderMembersTab()
+      const body = S.tab==="home" ? ""
+        : S.tab==="members" ? renderMembersTab()
         : S.tab==="interviews" ? renderInterviewsTab()
         : S.tab==="meetings" ? renderAttTab("meetings")
         : S.tab==="activities" ? renderAttTab("activities")
@@ -1420,7 +1423,9 @@
         </aside>`;
         $("app-root").innerHTML = `${renderHeroDashboard()}${navDock}<div class="flex items-start gap-5">${sidebarHTML}<div class="flex-1 min-w-0 space-y-5"><div class="${S._last===S.tab?"":"tab-fade"}">${body}</div>${renderGuestConnectSection("main")}</div></div>`;
       } else {
-        $("app-root").innerHTML = `${renderHeroDashboard()}${navDock}<div class="space-y-5"><div class="${S._last===S.tab?"":"tab-fade"}">${body}</div>${renderGuestConnectSection("main")}</div>`;
+        $("app-root").innerHTML = S.tab === "home"
+          ? `<div class="${S._last===S.tab?"":"tab-fade"}">${renderHeroDashboard()}</div>${renderGuestConnectSection("main")}`
+          : `<div class="space-y-5"><div class="${S._last===S.tab?"":"tab-fade"}">${body}</div></div>`;
       }
       S._last = S.tab;
       if (S.tab === "certs") setTimeout(drawActiveCertCanvas, 40);
@@ -1491,7 +1496,7 @@
     window.delMem = async id => { const m=S.members.find(x=>x.id===id); if (await confirmBox("Xóa thành viên?", "Xóa khỏi danh sách trên web?")) { await dbDel("members", id); logAction("member", `Xóa thành viên: ${m?.name||id}`, m?.dept||""); } };
 
     // --- TAB 2 & 3: ĐIỂM DANH HỌP & HOẠT ĐỘNG + QR ĐIỂM DANH ---
-    const QR_ROT = 30, QR_GRACE = 20000; // đổi mã mỗi 30s, mã cũ còn hiệu lực thêm 20s cho người đang quét
+    const QR_ROT = 30, QR_GRACE = 8000; // đổi mã mỗi 30s; mã cũ chỉ còn 8s cho người vừa quét kịp bấm (đặt 0 để vô hiệu ngay)
     const isQrOpen = ses => Boolean(ses?.qrActive && ses?.qrToken && (!ses.qrExpiresAt || Date.now() < ses.qrExpiresAt));
 
     function getFilteredAttMembers() {
@@ -1992,7 +1997,7 @@
     window.rotateQrToken = async (kind, sid, silent=false) => {
       const it = S[kind].find(x => x.id === sid); if (!it || !it.qrActive) return;
       const now = Date.now(), tok = genQrCode6();
-      await dbSave(kind, sid, { ...it, qrPrevToken: it.qrToken || "", qrToken: tok, qrTokenAt: now });
+      await dbSave(kind, sid, { ...it, qrPrevToken: silent ? (it.qrToken || "") : "", qrToken: tok, qrTokenAt: now });
       if (!silent) toast(`Đã đổi mã QR mới: ${tok}`, "info");
     };
     window.stopQrSession = async (kind, sid) => {
