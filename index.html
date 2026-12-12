@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CLB STEM — Quản Lý - Điều hành - Phát triển CLB</title>
+  <title>CLB STEM — Quản Lý Thành Viên, Sự Kiện, Sổ Quỹ & Nhiệm Vụ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Nunito:wght@700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -13,6 +13,11 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#ffe9e0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="CLB STEM" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
   <style>
     :root {
       --stem-a: #2563eb;
@@ -1167,6 +1172,51 @@
     };
     window.setTab = t => { S.tab = t; render(); };
 
+    function computeAlerts() {
+      const out = [], now = Date.now(), DAY = 864e5, today = new Date(); today.setHours(0,0,0,0);
+      const add = (lvl, text, go) => out.push({ lvl, text, go });
+      // a) vắng họp liên tiếp (>=3 buổi gần nhất có điểm danh)
+      const ms = S.meetings.filter(m => m.date && new Date(m.date) <= today && Object.keys(m.records || {}).length).sort((a, b) => a.date.localeCompare(b.date));
+      const streak = [];
+      S.members.forEach(mem => {
+        let n = 0;
+        for (let i = ms.length - 1; i >= 0; i--) {
+          const m = ms[i]; if (m.scopeDept && m.scopeDept !== mem.dept) continue;
+          if ((m.records || {})[mem.id] === "A") n++; else break;
+        }
+        if (n >= 3) streak.push({ mem, n });
+      });
+      if (streak.length) add("high", `${streak.slice(0,3).map(x => `${x.mem.name} (${x.n} buổi)`).join(", ")}${streak.length > 3 ? ` và ${streak.length - 3} bạn khác` : ""} vắng họp liên tiếp`, streak.length === 1 ? `openMemberProfile('${streak[0].mem.id}')` : `setTab('meetings')`);
+      // b) nhiệm vụ sắp / quá hạn (đọc được ngày dạng 20/12 hoặc 20/12/2026)
+      S.tasks.map(normTask).filter(t => !isTaskDone(t)).forEach(t => {
+        const mt = String(t.deadline || "").match(/(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?/); if (!mt) return;
+        let y = mt[3] ? +mt[3] : today.getFullYear(); if (y < 100) y += 2000;
+        const d = new Date(y, +mt[2] - 1, +mt[1]), left = Math.round((d - today) / DAY);
+        if (left < 0) add("high", `Nhiệm vụ “${t.title || "Chưa đặt tên"}” quá hạn ${-left} ngày`, `setTab('tasks')`);
+        else if (left <= 2) add("mid", `Nhiệm vụ “${t.title || "Chưa đặt tên"}” ${left === 0 ? "hết hạn hôm nay" : `còn ${left} ngày`}`, `setTab('tasks')`);
+      });
+      // c) chờ duyệt quá lâu (> 3 ngày)
+      [["proofs", "minh chứng", "proofs"], ["finance", "phiếu quỹ", "finance"], ["leaves", "đơn xin phép", "meetings"]].forEach(([k, lb, tab]) => {
+        const n = S[k].filter(x => x.status === "pending" && now - (x.createdAt || now) > 3 * DAY).length;
+        if (n) add("mid", `${n} ${lb} chờ duyệt quá 3 ngày`, `setTab('${tab}')`);
+      });
+      // d) quỹ âm, họp sắp diễn ra
+      const bal = S.finance.filter(f => f.status === "approved").reduce((a, f) => a + (f.type === "in" ? 1 : -1) * (Number(f.amount) || 0), 0);
+      if (bal < 0) add("high", `Quỹ CLB đang âm ${fmtMoney(-bal)}`, `setTab('finance')`);
+      const iso = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10), tmr = new Date(today.getTime() + DAY);
+      S.meetings.filter(m => m.date === iso(today) || m.date === iso(tmr)).forEach(m => add("info", `Họp “${m.title}” ${m.date === iso(today) ? "hôm nay" : "ngày mai"}${m.startTime ? ` lúc ${m.startTime}` : ""}`, `setTab('meetings')`));
+      const order = { high: 0, mid: 1, info: 2 };
+      return out.sort((a, b) => order[a.lvl] - order[b.lvl]);
+    }
+    function renderAlertsCard() {
+      if (!isAnyMgr()) return "";
+      const al = computeAlerts(), dot = { high: "bg-rose-400", mid: "bg-amber-400", info: "bg-sky-300" };
+      return `<section class="lp-steps !py-4">
+        <div class="flex items-center justify-between mb-2.5"><h3 class="text-lg font-extrabold text-slate-800">Cần chú ý ${al.length ? `<span class="ml-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs align-middle">${al.length}</span>` : ""}</h3><span class="text-xs text-slate-400 font-semibold">Tự động cập nhật từ dữ liệu CLB</span></div>
+        ${al.length ? `<div class="space-y-1.5">${al.slice(0, 6).map(a => `<button onclick="${a.go}" class="lp-row2 !py-2"><span class="w-2.5 h-2.5 rounded-full shrink-0 ${dot[a.lvl]}"></span><span class="text-sm font-semibold text-slate-700">${esc(a.text)}</span><span class="ml-auto text-slate-300">→</span></button>`).join("")}${al.length > 6 ? `<div class="text-xs text-slate-400 font-semibold pl-2">và ${al.length - 6} cảnh báo khác</div>` : ""}</div>` : `<div class="text-sm text-slate-500 font-semibold py-1">Mọi thứ đang ổn, chưa có gì cần xử lý. 🌿</div>`}
+      </section>`;
+    }
+
     function renderHeroDashboard() {
       const deptCnt = new Set(S.members.map(m => (m.dept || "").trim()).filter(Boolean)).size;
       const tasksNorm = S.tasks.map(normTask);
@@ -1238,6 +1288,7 @@
             <div class="space-y-2.5">${rows.map(([t,d,a,b]) => `<button onclick="setTab('${t}')" class="lp-row2"><span class="lp-ic">${svg(d)}</span><span><b class="block text-sm text-slate-800">${a}</b><span class="text-xs text-slate-500">${b}</span></span></button>`).join("")}</div>
           </div>
         </section>
+        ${renderAlertsCard()}
         <section class="lp-steps">
           <div class="flex flex-wrap items-end justify-between gap-2 mb-4">
             <div><h3 class="text-lg font-extrabold text-slate-800">Lối tắt thao tác</h3><p class="text-sm text-slate-500">5 việc thường dùng nhất, bấm là làm</p></div>
@@ -1274,13 +1325,20 @@
         setTimeout(() => drawGuestConnectQRs("cert"), 50);
         return;
       }
+      window.installApp = async () => {
+        const p = window.__pwaEvt;
+        if (p) { p.prompt(); await p.userChoice; window.__pwaEvt = null; render(); return; }
+        const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+        toast(ios ? "Trên iPhone: bấm nút Chia sẻ ⬆️ rồi chọn “Thêm vào MH chính”." : "Mở menu ⋮ của trình duyệt rồi chọn “Cài đặt ứng dụng / Thêm vào màn hình chính”.", "info");
+      };
+      const isApp = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
       const mi = (f, t) => `<button onclick="this.closest('details').open=false;${f}">${t}</button>`;
       $("hdr-act").innerHTML = `${isAnyMgr() ? "" : `<button onclick="openAdminLogin()" class="b2 hidden sm:inline-block">Đăng nhập</button>`}
         <button onclick="openManualCheckinModal()" class="b1">${isAnyMgr() ? "Mã điểm danh" : "Điểm danh QR"}</button>
         <details><summary aria-label="Thêm"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
           <div class="menu">${isAnyMgr() ? "" : mi("openAdminLogin()", "🔐 Đăng nhập Quản trị / Ban")}
             ${mi("openManualVoteModal()", "🗳️ Nhập mã bình chọn")}${mi("openLeavePortalModal()", "📝 Xin phép vắng họp")}${mi("openManualGuestRegModal()", "🎫 Đăng ký / Vé sự kiện")}${mi("openManualCertLookupModal()", "🏅 Tra cứu chứng nhận")}
-            ${mi("openFairnessDashboard()", "⚖️ Phân bổ đều")}${mi("openGuestQrShowcaseModal()", "🌐 Fanpage & QR web")}${mi("syncFromSheet(false)", "🔄 Cập nhật danh sách")}
+            ${isApp ? "" : mi("installApp()", "📲 Cài như ứng dụng")}${mi("openFairnessDashboard()", "⚖️ Phân bổ đều")}${mi("openGuestQrShowcaseModal()", "🌐 Fanpage & QR web")}${mi("syncFromSheet(false)", "🔄 Cập nhật danh sách")}
             ${isAnyMgr() ? mi("openAuditLogModal()", `📜 Nhật ký (${S.logs.length})`) : ""}${isBCN() ? mi("openSheetConfig()", "⚙️ Cài đặt") : ""}${isAnyMgr() ? mi("logoutAdmin()", "🚪 Thoát quản trị") : ""}
           </div></details>`;
       $("hdr-nav").innerHTML = "";
@@ -1433,6 +1491,7 @@
     window.delMem = async id => { const m=S.members.find(x=>x.id===id); if (await confirmBox("Xóa thành viên?", "Xóa khỏi danh sách trên web?")) { await dbDel("members", id); logAction("member", `Xóa thành viên: ${m?.name||id}`, m?.dept||""); } };
 
     // --- TAB 2 & 3: ĐIỂM DANH HỌP & HOẠT ĐỘNG + QR ĐIỂM DANH ---
+    const QR_ROT = 30, QR_GRACE = 20000; // đổi mã mỗi 30s, mã cũ còn hiệu lực thêm 20s cho người đang quét
     const isQrOpen = ses => Boolean(ses?.qrActive && ses?.qrToken && (!ses.qrExpiresAt || Date.now() < ses.qrExpiresAt));
 
     function getFilteredAttMembers() {
@@ -1847,7 +1906,7 @@
             </div>
             <label class="inline-flex items-center gap-2 text-xs font-bold text-teal-900 cursor-pointer">
               <input id="qr-rot" type="checkbox" checked class="w-4 h-4 accent-teal-600" />
-              🔄 Tự động đổi mã QR mỗi 60 giây (hạn chế chụp ảnh gửi bạn điểm danh hộ)
+              🔄 Tự động đổi mã QR mỗi 30 giây (hạn chế chụp ảnh gửi bạn điểm danh hộ)
             </label>
             <button onclick="startQrSession('${kind}','${sid}')" class="btn w-full py-2.5 rounded-xl bg-teal-600 text-white font-extrabold text-sm">🟢 Mở cổng QR Điểm danh ngay</button>
           </div>
@@ -1913,7 +1972,7 @@
       const m = Math.floor(leftSec / 60), s = String(leftSec % 60).padStart(2, "0");
       let rotTxt = "";
       if (it.qrRotate) {
-        const rotLeft = Math.max(0, 60 - Math.floor((now - (it.qrTokenAt || now)) / 1000));
+        const rotLeft = Math.max(0, QR_ROT - Math.floor((now - (it.qrTokenAt || now)) / 1000));
         rotTxt = ` • 🔄 Đổi mã sau ${rotLeft}s`;
         if (rotLeft <= 0 && !S.qrLive.rotating) {
           S.qrLive.rotating = true;
@@ -1953,7 +2012,7 @@
       const tok = $("m-qr-code").value.trim().toUpperCase();
       let found = null;
       for (const k of ["meetings", "activities"]) {
-        const hit = S[k].find(x => isQrOpen(x) && (x.qrToken === tok || (x.qrPrevToken === tok && Date.now() - (x.qrTokenAt || 0) <= 25000)));
+        const hit = S[k].find(x => isQrOpen(x) && (x.qrToken === tok || (x.qrPrevToken === tok && Date.now() - (x.qrTokenAt || 0) <= QR_GRACE)));
         if (hit) { found = { kind: k, sid: hit.id, tok }; break; }
       }
       if (!found) return toast("Mã điểm danh không đúng hoặc đã hết hạn!", "error");
@@ -1981,7 +2040,7 @@
           <button onclick="exitCheckinView()" class="btn w-full py-2.5 rounded-xl bg-blue-600 text-white font-bold">Vào trang chính CLB STEM</button>
         </div>`;
       }
-      const validTok = it.qrToken === ci.tok || (it.qrPrevToken === ci.tok && Date.now() - (it.qrTokenAt || 0) <= 25000);
+      const validTok = it.qrToken === ci.tok || (it.qrPrevToken === ci.tok && Date.now() - (it.qrTokenAt || 0) <= QR_GRACE);
       if (!isQrOpen(it) || !validTok) {
         return `<div class="card p-6 max-w-md mx-auto text-center space-y-3 border-rose-200">
           <div class="text-4xl">🔒</div>
@@ -2026,7 +2085,7 @@
       if (!it || !m) return;
       const devUsed = localStorage.getItem(`clb_qr_done_${ci.sid}`);
       if (devUsed && !isAnyMgr() && devUsed !== m.name) return toast(`Thiết bị này đã điểm danh cho ${devUsed} rồi!`, "error");
-      const validTok = it.qrToken === ci.tok || (it.qrPrevToken === ci.tok && Date.now() - (it.qrTokenAt || 0) <= 25000);
+      const validTok = it.qrToken === ci.tok || (it.qrPrevToken === ci.tok && Date.now() - (it.qrTokenAt || 0) <= QR_GRACE);
       if (!isQrOpen(it) || !validTok) return toast("Mã QR vừa đổi hoặc hết hạn! Hãy quét lại mã mới.", "error");
       const now = Date.now(), lateAfter = Number(it.qrLateAfter) || 0;
       const elapsedMin = Math.floor((now - (it.qrStartedAt || now)) / 60000);
@@ -5985,5 +6044,9 @@ d.onclick=e=>{if(e.target===d)d.close()};
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPal()}});})();
 </script>
 <script>addEventListener("click",e=>document.querySelectorAll("#hdr-act details[open]").forEach(d=>{if(!d.contains(e.target))d.open=false}))</script>
+<script>
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.__pwaEvt = e; });
+if ("serviceWorker" in navigator && /^https:|^http:\/\/localhost/.test(location.href)) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+</script>
 </body>
 </html>
