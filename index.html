@@ -338,6 +338,8 @@
     .card:hover{border-color:#f2cdc3;box-shadow:0 16px 32px -22px #b9514a99}
     #pal{border:0;border-radius:22px}
     @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+    .av{display:inline-grid;place-items:center;border-radius:50%;object-fit:cover;flex-shrink:0;font-weight:800;box-shadow:0 0 0 2px #fff}
+    .av-stack .av{margin-left:-10px;box-shadow:0 0 0 3px #fff}.av-stack .av:first-child{margin-left:0}
   </style>
 </head>
 <body class="text-slate-800 antialiased selection:bg-blue-600 selection:text-white">
@@ -529,6 +531,45 @@
       else if (isHead()) { el.classList.remove("hidden"); el.className = "px-2 py-0.5 rounded-full bg-teal-100 text-teal-800"; el.textContent = `🏷️ QL ${curDept()}`; }
       else el.classList.add("hidden");
     }
+
+    // ===== Ảnh đại diện thành viên =====
+    const AV_TONES = [["#ffe2d9","#a34a40"],["#fff1c9","#7a5410"],["#d9f5e7","#1f6b4d"],["#dff0fb","#29658b"],["#eadffd","#614eaa"],["#ffe0ea","#a13754"]];
+    function avatarHTML(m, size = 40) {
+      const st = `width:${size}px;height:${size}px;`;
+      if (m.photo) return `<img src="${esc(m.photo)}" alt="" loading="lazy" decoding="async" class="av" style="${st}">`;
+      const nm = String(m.name || "?").trim(), ini = (nm.split(/\s+/).pop() || "?").charAt(0).toUpperCase();
+      const [bg, fg] = AV_TONES[[...nm].reduce((a, c) => a + c.charCodeAt(0), 0) % AV_TONES.length];
+      return `<span class="av" aria-hidden="true" style="${st}background:${bg};color:${fg};font-size:${Math.round(size * .42)}px">${esc(ini)}</span>`;
+    }
+    const avatarBtn = (m, size = 38) => `<span class="relative inline-block shrink-0"><button onclick="openMemberProfile('${m.id}')" aria-label="Hồ sơ ${esc(m.name)}" class="block">${avatarHTML(m, size)}</button>${canManageMember(m) ? `<button onclick="pickMemberPhoto('${m.id}')" title="${m.photo ? "Đổi ảnh" : "Thêm ảnh"}" aria-label="Đổi ảnh" class="absolute -bottom-1 -right-1 w-[18px] h-[18px] rounded-full bg-white border border-rose-200 text-[9px] shadow grid place-items-center">📷</button>` : ""}</span>`;
+    async function compressImage(file, size = 240) {
+      let src = await createImageBitmap(file).catch(() => null), w, h;
+      if (src) { w = src.width; h = src.height; }
+      else { src = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); }); w = src.naturalWidth; h = src.naturalHeight; }
+      const side = Math.min(w, h), c = document.createElement("canvas"); c.width = c.height = size;
+      c.getContext("2d").drawImage(src, (w - side) / 2, (h - side) * 0.3, side, side, 0, 0, size, size); // cắt vuông, ưu tiên phần khuôn mặt
+      return c.toDataURL("image/jpeg", 0.8);
+    }
+    window.pickMemberPhoto = (mid, fromProfile = false) => {
+      const m = S.members.find(x => x.id === mid); if (!m) return;
+      if (!canManageMember(m)) return toast("Bạn chưa có quyền đổi ảnh của thành viên này.", "warn");
+      const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
+      inp.onchange = async () => {
+        const f = inp.files[0]; if (!f) return;
+        try {
+          toast("Đang xử lý ảnh...", "info");
+          await dbSave("members", mid, { ...m, photo: await compressImage(f), updatedAt: Date.now() });
+          logAction("member", `Cập nhật ảnh: ${m.name}`, m.dept || ""); toast("Đã cập nhật ảnh!", "success");
+          if (fromProfile) openMemberProfile(mid, S.profileTab);
+        } catch (e) { toast("Không xử lý được ảnh này, thử ảnh khác nhé.", "error"); }
+      };
+      inp.click();
+    };
+    window.removeMemberPhoto = async mid => {
+      const m = S.members.find(x => x.id === mid); if (!m || !canManageMember(m)) return;
+      if (!(await confirmBox("Xóa ảnh?", `Xóa ảnh đại diện của ${m.name}?`))) return;
+      await dbSave("members", mid, { ...m, photo: "", updatedAt: Date.now() }); openMemberProfile(mid, S.profileTab);
+    };
 
     async function uploadToCloudinary(dataUrl, customName="", customPreset="") {
       const name = (customName || S.settings.cldName || "").trim();
@@ -929,7 +970,7 @@
           const o = byId.get(m.id);
           if (!o) { await dbSave("members", m.id, { ...m, updatedAt: Date.now() }); add++; }
           else if (o.name!==m.name||o.mssv!==m.mssv||o.className!==m.className||o.dept!==m.dept||o.role!==m.role||o.phone!==m.phone||o.order!==m.order||o.source!=="sheet") {
-            await dbSave("members", m.id, { ...m, updatedAt: Date.now() }); upd++;
+            await dbSave("members", m.id, { ...m, ...(o.photo ? { photo: o.photo } : {}), updatedAt: Date.now() }); upd++;
           }
         }
         for (const o of cur) if (!delIds.has(o.id) && o.source === "sheet" && !seen.has(o.id)) { await dbDel("members", o.id); rem++; }
@@ -1261,6 +1302,8 @@
         ["Vé sự kiện", "Đăng ký khách mời, nhận vé điện tử.", "openManualGuestRegModal()"],
         ["Tra cứu chứng nhận", "Kiểm tra giấy chứng nhận bằng mã.", "openManualCertLookupModal()"]
       ];
+      const faces = [...S.members].sort((a, b) => (b.photo ? 1 : 0) - (a.photo ? 1 : 0)).slice(0, 7);
+      const facesHTML = S.members.length ? `<button onclick="setTab('members')" class="av-stack mt-6 inline-flex items-center gap-3 rounded-full bg-white/80 pl-3 pr-4 py-2 hover:bg-white shadow-sm"><span class="inline-flex">${faces.map(m => avatarHTML(m, 36)).join("")}${S.members.length > 7 ? `<span class="av" style="width:36px;height:36px;background:#ffe2d9;color:#a34a40;font-size:12px">+${S.members.length - 7}</span>` : ""}</span><span class="text-[13px] font-bold text-slate-600">${S.members.length} thành viên cùng tham gia</span></button>` : "";
       return `<section class="lp-hero">
           <div class="text-center">
             <span class="lp-pill"><span class="w-2.5 h-2.5 rounded-full bg-amber-300"></span>${hello} · CLB STEM Command Center</span>
@@ -1273,6 +1316,7 @@
             <div class="flex flex-wrap justify-center gap-x-5 gap-y-2 mt-5 text-[13px] font-semibold text-slate-600">
               ${["Điểm danh QR trong vài giây","Sổ quỹ công khai, có duyệt","Chứng nhận điện tử có mã xác thực"].map(t => `<span class="flex items-center gap-1.5"><span class="text-rose-400">✔</span>${t}</span>`).join("")}
             </div>
+            ${facesHTML}
             ${todo.length ? `<div class="flex flex-wrap justify-center gap-2 mt-5">${todo.map(([n,l,t]) => `<button onclick="setTab('${t}')" class="b2 !py-1.5 !px-3 !text-xs"><b class="text-rose-500">${n}</b> ${l}</button>`).join("")}</div>` : ""}
             ${liveChips ? `<div class="flex flex-wrap justify-center gap-2 mt-3">${liveChips}</div>` : ""}
           </div>
@@ -1330,6 +1374,13 @@
         const p = window.__pwaEvt;
         if (p) { p.prompt(); await p.userChoice; window.__pwaEvt = null; render(); return; }
         const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+        if (!ios) {
+          // chẩn đoán vì sao Chrome chưa coi đây là ứng dụng
+          let why = "";
+          try { const r = await fetch("manifest.webmanifest", { cache: "no-store" }); if (!r.ok) why = "Không tìm thấy file manifest.webmanifest cạnh trang web (kiểm tra 4 file phụ đã tải lên cùng thư mục chưa)."; } catch (e) { why = "Không tải được manifest.webmanifest."; }
+          if (!why && !("serviceWorker" in navigator && (await navigator.serviceWorker.getRegistration()))) why = location.protocol !== "https:" ? "Trang chưa chạy bằng https." : "Chưa đăng ký được sw.js (kiểm tra file sw.js nằm cùng thư mục).";
+          if (why) return toast(why, "error");
+        }
         toast(ios ? "Trên iPhone: bấm nút Chia sẻ ⬆️ rồi chọn “Thêm vào MH chính”." : "Mở menu ⋮ của trình duyệt rồi chọn “Cài đặt ứng dụng / Thêm vào màn hình chính”.", "info");
       };
       const isApp = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
@@ -1474,7 +1525,7 @@
         const unit = [m.className, m.mssv].filter(Boolean).join(" • ") || "—";
         return `<tr class="hover:bg-blue-50/40">
           <td class="py-2 px-2 text-xs font-bold text-slate-400">${i+1}</td>
-          <td class="px-2 font-extrabold"><button onclick="openMemberProfile('${m.id}')" class="text-left hover:text-blue-700 hover:underline">${esc(m.name)}</button> ${m.source==="sheet"?`<span class="text-[10px] px-1 rounded bg-emerald-50 text-emerald-700 font-bold">Sheet</span>`:""}</td>
+          <td class="px-2 font-extrabold"><div class="flex items-center gap-2.5">${avatarBtn(m, 38)}<div><button onclick="openMemberProfile('${m.id}')" class="text-left hover:text-blue-700 hover:underline">${esc(m.name)}</button> ${m.source==="sheet"?`<span class="text-[10px] px-1 rounded bg-emerald-50 text-emerald-700 font-bold">Sheet</span>`:""}</div></div></td>
           <td class="px-2 text-xs text-slate-600 font-semibold">${esc(unit)}</td>
           <td class="px-2"><span class="px-2 py-0.5 rounded-lg font-bold text-xs ${deptCls(m.dept)}">${esc(m.dept||"Chưa phân ban")}</span></td>
           <td class="px-2 text-xs font-bold text-indigo-700">${esc(m.role||"Thành viên")}</td>
@@ -1491,8 +1542,9 @@
       <input id="mm-c" placeholder="Đơn vị / Lớp" class="px-3 py-2 rounded-xl border font-bold text-sm" />
       <input id="mm-d" placeholder="Ban / Bộ phận" class="px-3 py-2 rounded-xl border font-bold text-sm" />
       <input id="mm-r" placeholder="Chức vụ" class="px-3 py-2 rounded-xl border font-bold text-sm" />
+      <label class="sm:col-span-2 text-xs font-bold text-slate-500">Ảnh đại diện (không bắt buộc)<input id="mm-p" type="file" accept="image/*" class="block mt-1 w-full text-sm font-semibold" /></label>
     </div><button class="btn w-full py-2.5 rounded-xl bg-blue-600 text-white font-bold">Lưu</button></form>`, "max-w-lg");
-    window.saveManMem = async e => { e.preventDefault(); const nm=$("mm-n").value.trim(), dp=$("mm-d").value.trim()||"Chưa phân ban"; await dbSave("members",uid("mem"),{name:nm,className:$("mm-c").value.trim(),dept:dp,role:$("mm-r").value.trim()||"Thành viên",source:"manual",updatedAt:Date.now()}); logAction("member", `Thêm thành viên: ${nm}`, dp); closeModal(); toast("Đã thêm!","success"); };
+    window.saveManMem = async e => { e.preventDefault(); const pf=$("mm-p")?.files?.[0], photo=pf?await compressImage(pf).catch(()=>""):""; const nm=$("mm-n").value.trim(), dp=$("mm-d").value.trim()||"Chưa phân ban"; await dbSave("members",uid("mem"),{name:nm,className:$("mm-c").value.trim(),dept:dp,role:$("mm-r").value.trim()||"Thành viên",source:"manual",...(photo?{photo}:{}),updatedAt:Date.now()}); logAction("member", `Thêm thành viên: ${nm}`, dp); closeModal(); toast("Đã thêm!","success"); };
     window.delMem = async id => { const m=S.members.find(x=>x.id===id); if (await confirmBox("Xóa thành viên?", "Xóa khỏi danh sách trên web?")) { await dbDel("members", id); logAction("member", `Xóa thành viên: ${m?.name||id}`, m?.dept||""); } };
 
     // --- TAB 2 & 3: ĐIỂM DANH HỌP & HOẠT ĐỘNG + QR ĐIỂM DANH ---
@@ -1513,7 +1565,7 @@
         const st = act.records?.[m.id] || "", meta = act.checkinMeta?.[m.id], canM = canAttendMember(m);
         const bc = (v, c) => `px-2.5 py-1 rounded-lg text-xs font-bold border ${st===v?c:"bg-white text-slate-500 border-slate-200"} ${canM?"":"pointer-events-none opacity-45"}`;
         const metaTag = meta ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold ${meta.late?"bg-orange-100 text-orange-800":"bg-teal-50 text-teal-800"}">${meta.via==="qr"?"📱 ":""}${fmtHM(meta.at)}${meta.late?` • Muộn +${meta.lateMin||1}p`:""}</span>` : `<span class="text-[11px] text-slate-300">—</span>`;
-        return `<tr class="${!canM && isHead()?"bg-slate-50/50":""}"><td class="py-2 px-2 font-bold">${esc(m.name)}</td><td class="px-2 text-xs text-slate-500">${esc(m.dept||"")}</td><td class="px-2">${metaTag}</td><td class="px-2 text-right space-x-1 whitespace-nowrap">
+        return `<tr class="${!canM && isHead()?"bg-slate-50/50":""}"><td class="py-2 px-2 font-bold"><div class="flex items-center gap-2">${avatarHTML(m, 30)}${esc(m.name)}</div></td><td class="px-2 text-xs text-slate-500">${esc(m.dept||"")}</td><td class="px-2">${metaTag}</td><td class="px-2 text-right space-x-1 whitespace-nowrap">
           <button onclick="mark1('${kind}','${act.id}','${m.id}','P')" class="${bc("P","bg-emerald-600 text-white border-emerald-600")}">Có mặt</button>
           <button onclick="mark1('${kind}','${act.id}','${m.id}','E')" class="${bc("E","bg-amber-500 text-white border-amber-500")}">Phép</button>
           <button onclick="mark1('${kind}','${act.id}','${m.id}','A')" class="${bc("A","bg-rose-600 text-white border-rose-600")}">Vắng</button></td></tr>`;
@@ -3320,14 +3372,14 @@
 
       openModal(`👤 Hồ sơ cá nhân — ${esc(m.name)}`, `<div class="space-y-4">
         <div class="p-4 rounded-2xl bg-gradient-to-r from-blue-50 via-indigo-50 to-emerald-50 border border-blue-200 flex flex-wrap justify-between items-start gap-3">
-          <div class="space-y-1">
+          <div class="flex items-center gap-3.5">${avatarHTML(m, 76)}<div class="space-y-1">
             <div class="flex flex-wrap items-center gap-2">
               <h3 class="text-lg font-extrabold text-blue-950">${esc(m.name)}</h3>
               <span class="px-2 py-0.5 rounded-lg text-xs font-bold ${deptCls(m.dept)}">${esc(m.dept||"Chưa phân ban")}</span>
               <span class="px-2 py-0.5 rounded-lg bg-white border text-xs font-bold text-indigo-800">${esc(m.role||"Thành viên")}</span>
             </div>
-            <div class="text-xs text-slate-600 font-semibold">🎓 ${esc(unitTxt)}${m.phone?` • 📞 ${esc(m.phone)}`:""}</div>
-          </div>
+            <div class="text-xs text-slate-600 font-semibold">🎓 ${esc(unitTxt)}${m.phone?` • 📞 ${esc(m.phone)}`:""}</div>${canManageMember(m) ? `<div class="flex gap-3 pt-1"><button onclick="pickMemberPhoto(\'${m.id}\', true)" class="text-xs font-bold text-rose-600 hover:underline">📷 ${m.photo ? "Đổi ảnh" : "Thêm ảnh"}</button>${m.photo ? `<button onclick="removeMemberPhoto(\'${m.id}\')" class="text-xs font-bold text-slate-400 hover:underline">Xóa ảnh</button>` : ""}</div>` : ""}
+          </div></div>
           <button onclick="copyText(${JSON.stringify(zaloSummary).replace(/"/g,'&quot;')})" class="btn px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold text-xs">📋 Copy tóm tắt Zalo</button>
         </div>
 
@@ -6051,7 +6103,7 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()===
 <script>addEventListener("click",e=>document.querySelectorAll("#hdr-act details[open]").forEach(d=>{if(!d.contains(e.target))d.open=false}))</script>
 <script>
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.__pwaEvt = e; });
-if ("serviceWorker" in navigator && /^https:|^http:\/\/localhost/.test(location.href)) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
 </body>
 </html>
